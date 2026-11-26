@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+message_file="${1:-}"
+
+if [[ -z "$message_file" || ! -f "$message_file" ]]; then
+    echo "Erro: arquivo de mensagem de commit não informado." >&2
+    exit 1
+fi
+
+mapfile -t lines < "$message_file"
+
+if [[ ${#lines[@]} -eq 0 ]]; then
+    echo "Erro: a mensagem de commit está vazia." >&2
+    exit 1
+fi
+
+title="${lines[0]}"
+
+if [[ "$title" == Merge\ * ]]; then
+    exit 0
+fi
+
+if [[ ${#title} -gt 100 ]]; then
+    echo "Erro: o título excede 100 caracteres." >&2
+    exit 1
+fi
+
+if [[ "$title" =~ [.]$ ]]; then
+    echo "Erro: o título não deve terminar com ponto." >&2
+    exit 1
+fi
+
+if [[ ! "$title" =~ ^[a-z] ]]; then
+    echo "Erro: o título deve começar com letra minúscula." >&2
+    exit 1
+fi
+
+if [[ ${#lines[@]} -lt 2 || -n "${lines[1]}" ]]; then
+    echo "Erro: deixe uma linha em branco após o título." >&2
+    exit 1
+fi
+
+last_index=$((${#lines[@]} - 1))
+while [[ $last_index -ge 0 && -z "${lines[$last_index]}" ]]; do
+    ((last_index--)) || true
+done
+
+body_item_count=0
+for ((i = 2; i <= last_index; i++)); do
+    line="${lines[$i]}"
+    if [[ -z "$line" ]]; then
+        continue
+    fi
+    if [[ ! "$line" =~ ^-\ [A-ZÁÀÂÃÉÊÍÓÔÕÚÜÇ] ]]; then
+        echo "Erro: cada item do corpo deve começar com '- ' e verbo no presente iniciado por letra maiúscula." >&2
+        exit 1
+    fi
+    ((body_item_count++)) || true
+done
+
+if [[ $body_item_count -eq 0 ]]; then
+    echo "Erro: o corpo deve conter pelo menos um item iniciado por '- '." >&2
+    exit 1
+fi
+
+exit 0

@@ -1,0 +1,31 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: lumenet
+      POSTGRES_USER: lumenet
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no ambiente}
+    ports:
+      - "5432:5432"
+    volumes:
+      - lumenet-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lumenet -d lumenet"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  lumenet:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/lumenet
+      DB_USERNAME: lumenet
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no ambiente}
+    ports:
+      - "8080:8080"
+
+volumes:
+  lumenet-postgres:

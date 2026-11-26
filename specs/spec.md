@@ -1,0 +1,195 @@
+# Lumenet
+
+## Problema
+Quando um equipamento de rede cai, quem opera a rede descobre a queda por um
+alerta, mas gasta tempo cruzando esse alerta com os logs de firewall e switches
+para entender o que aconteceu antes.
+
+## Objetivo
+Permitir que uma pessoa cadastre dispositivos de rede, saiba quando eles ficam
+fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
+
+## Usuários
+- Administrador: cadastra dispositivos, envia logs e altera o sistema
+- Leitor: consulta dispositivos, incidentes, logs e métricas, sem alterar nada
+- Origem de logs: equipamento ou script que envia logs usando a conta de um
+  administrador
+
+## Histórias
+- Como administrador, quero cadastrar um dispositivo e dizer como ele é
+  verificado, para ser avisado quando cair
+- Como administrador, quero enviar logs de rede ao sistema, para tê-los junto
+  dos incidentes
+- Como leitor, quero ver os incidentes abertos, para saber o que está fora do
+  ar agora
+- Como leitor, quero ver os logs ao redor de um incidente, para entender o que
+  aconteceu antes da queda
+- Como leitor, quero ver o histórico de verificações de um dispositivo, para
+  avaliar sua estabilidade
+- Como leitor, quero ver quais dispositivos são mais instáveis, para priorizar
+  o que investigar
+
+## Requisitos funcionais
+- RF-01: o administrador cadastra um dispositivo informando nome, endereço,
+  tipo (roteador, switch, servidor ou site) e como ele é verificado: protocolo
+  (TCP ou HTTP), porta, caminho e status esperado (quando HTTP), intervalo e
+  tempo limite
+- RF-02: o sistema permite consultar, alterar e desativar um dispositivo
+- RF-03: o sistema verifica um dispositivo por conexão TCP e registra se a
+  porta respondeu e em quanto tempo
+- RF-04: o sistema verifica um dispositivo por requisição HTTP e registra se
+  o status recebido é o esperado e em quanto tempo
+  - a requisição usa o método GET e o protocolo HTTP sem TLS
+  - o campo caminho é obrigatório para HTTP e deve iniciar com `/`
+  - o campo status esperado é obrigatório para HTTP e deve ser um código HTTP
+    inteiro entre 100 e 599
+- RF-05: o sistema repete a verificação de cada dispositivo ativo no intervalo
+  configurado, sem que um dispositivo lento atrase os demais
+- RF-06: o sistema abre um incidente quando um dispositivo falha em
+  verificações consecutivas e o fecha quando ele volta a responder
+- RF-07: o leitor consulta o histórico de verificações de um dispositivo por
+  período e a lista de incidentes por situação (aberto ou fechado)
+- RF-08: o administrador envia logs em lote, em um formato único; cada linha
+  traz horário, equipamento de origem, ação (ALLOW, DENY ou DROP), endereço de
+  origem, endereço de destino, porta de destino e protocolo; linhas inválidas
+  são recusadas individualmente, com número da linha e motivo
+  - cada linha do lote é um objeto JSON independente, codificado em UTF-8
+  - os campos obrigatórios são: horário, equipamento de origem, ação, endereço
+    de origem, endereço de destino, porta de destino e protocolo
+  - os nomes dos campos são, respectivamente: `timestamp`, `source_device`,
+    `action`, `source_address`, `destination_address`, `destination_port` e
+    `protocol`
+  - o horário deve usar uma data e hora com fuso horário
+- RF-09: o leitor consulta logs filtrando por equipamento de origem, ação,
+  porta de destino e período
+- RF-10: o leitor consulta os logs que aconteceram ao redor de um incidente
+- RF-11: a pessoa se autentica com usuário e senha e recebe um token de acesso
+  de curta duração
+- RF-12: cada operação respeita o perfil da pessoa: o administrador altera e
+  envia logs, o leitor só consulta
+- RF-13: o sistema devolve três métricas: disponibilidade (%) por dispositivo,
+  os cinco dispositivos com mais incidentes, e cada incidente com a quantidade
+  de logs de negação (ação DENY ou DROP) ao seu redor
+- RF-13a: toda consulta das métricas recebe um período inicial e final
+  informado pelo chamador
+- RF-13b: disponibilidade é o percentual de verificações bem-sucedidas em
+  relação a todas as verificações iniciadas no período
+- RF-13c: os cinco dispositivos com mais incidentes são ordenados pela
+  quantidade de incidentes cuja abertura ocorreu no período e, em empate,
+  pelo nome
+- RF-13d: a quantidade de negações de um incidente considera somente os logs
+  DENY ou DROP presentes na janela desse incidente
+- RF-13e: quando não houver verificações de um dispositivo no período informado,
+  a disponibilidade desse dispositivo será nula, sem percentual calculado
+- RF-14: dispositivos, verificações, incidentes e logs são persistidos em
+  banco de dados para que não se percam após reinício da aplicação
+- RF-15: todas as consultas que podem devolver múltiplos registros usam
+  paginação; a resposta informa o total de registros e o identificador ou
+  índice da próxima página
+  - o tamanho da página padrão é 100 registros e o máximo é 1000
+  - resultados de logs e verificações são ordenados do mais recente ao mais
+    antigo
+  - resultados de incidentes são ordenados pela abertura mais recente
+  - resultados de dispositivos são ordenados pelo nome
+
+## Regras de negócio
+- RN-01: o nome do dispositivo é único em todo o sistema
+- RN-02: o sistema só verifica endereços permitidos pela configuração; nunca
+  verifica endereços de metadados de nuvem nem link-local, e só verifica
+  loopback em ambiente de desenvolvimento
+  - o cadastro aceita endereço IPv4, IPv6 ou nome DNS
+  - antes do cadastro, o nome DNS é resolvido e todos os endereços resultantes
+    devem pertencer à lista de permitidos
+  - um nome DNS que não possa ser resolvido ou que resulte em algum endereço
+    não permitido é recusado
+  - durante a operação, o sistema atualiza periodicamente os endereços
+    resolvidos de um nome DNS
+  - ao atualizar um nome DNS, o sistema recusa a configuração atual caso alguma
+    resolução contenha endereço não permitido
+- RN-03: um incidente abre após 3 falhas consecutivas de verificação (uma falha
+  isolada não abre incidente)
+- RN-04: um dispositivo tem no máximo um incidente aberto; o incidente fecha na
+  primeira verificação bem-sucedida seguinte
+  - ao desativar um dispositivo, todo incidente aberto dele é fechado
+- RN-05: nenhuma verificação ultrapassa o tempo limite do dispositivo, que
+  fica entre 100 ms e 10 s
+- RN-06: o intervalo de verificação é de no mínimo 10 segundos
+  - o intervalo é contado entre o início de uma verificação e o início da
+    próxima
+  - uma nova verificação não é iniciada enquanto houver uma verificação anterior
+    do mesmo dispositivo em execução
+- RN-07: desativar um dispositivo preserva todo o seu histórico
+  - ao alterar endereço, protocolo, porta, status esperado, caminho, intervalo
+    ou tempo limite de um dispositivo, todo incidente aberto é fechado e a
+    contagem consecutiva de falhas é reiniciada
+- RN-08: o conteúdo de um log é sempre tratado como dado, nunca como
+  instrução, e nunca é exibido sem escape
+- RN-09: um lote de logs tem no máximo 500 linhas e 256 KB
+  - cada linha deve ser um objeto JSON válido e conter os campos de RF-08
+  - `timestamp` deve ser uma data e hora ISO 8601 com fuso horário
+  - `source_device` não pode estar vazio
+  - `source_address` e `destination_address` devem ser endereços IPv4 ou IPv6
+    válidos
+  - `action` aceita somente ALLOW, DENY ou DROP
+  - `destination_port` deve ser inteiro entre 1 e 65535
+  - `protocol` aceita somente TCP, UDP ou ICMP
+- RN-10: a janela de um incidente é de 5 minutos antes da abertura até 5
+  minutos depois do fechamento (ou depois de agora, se ainda aberto); o
+  chamador pode ampliá-la até 60 minutos
+  - os limites antes e depois da abertura ou fechamento são inclusivos
+  - a ampliação definida pelo chamador é aplicada igualmente antes e depois,
+    reduzindo o limite inicial e ampliando o limite final
+- RN-11: senhas nunca são guardadas em texto puro nem aparecem em logs
+- RN-12: o token de acesso expira em até 15 minutos
+- RN-13: o leitor nunca altera dados; o administrador é o único que cadastra,
+  altera, desativa e envia logs
+- RN-14: após 5 logins incorretos em 15 minutos para o mesmo usuário, novos
+  logins desse usuário são recusados por 15 minutos
+  - a contagem usa uma janela móvel de 15 minutos
+  - um login bem-sucedido reinicia a contagem de logins incorretos do usuário
+  - após 15 minutos de bloqueio, o usuário pode tentar novamente
+- RN-15: log de negação é todo log cuja ação é DENY ou DROP
+
+## Casos de borda
+- Nome de dispositivo já em uso: recusar o cadastro e explicar o motivo
+- Porta fora de 1 a 65535, intervalo abaixo de 10 s ou endereço vazio: recusar
+  e listar todos os campos inválidos
+- Endereço fora da lista de permitidos: recusar o cadastro
+- Dispositivo que não responde dentro do tempo limite: registrar falha com o
+  motivo
+- Resposta HTTP com redirecionamento: não seguir; comparar o status recebido
+  com o esperado
+- Dispositivo desativado durante uma verificação: descartar o resultado
+- Aplicação reiniciada com incidente aberto: o incidente continua aberto e a
+  contagem de falhas consecutivas é preservada
+- Linha de log inválida em um lote: recusar só essa linha e aceitar as demais
+- Lote com mais de 500 linhas ou mais de 256 KB: recusar o lote inteiro
+- Incidente sem logs na janela: devolver lista vazia
+- Janela maior que 60 minutos: recusar
+- Identificador inexistente: responder que o recurso não existe
+- Token ausente, inválido ou expirado: recusar o acesso
+
+## Fora de escopo
+- Logs em tempo real (streaming) e mais de um formato de log
+- Verificação por ICMP (ping), SNMP e descoberta automática de rede
+- Notificações por e-mail ou aplicativos de mensagem
+- Mais de uma organização no mesmo sistema
+- Interface gráfica
+- Cadastro de usuários pela API; os usuários iniciais vêm de configuração
+
+## Critérios de aceite
+- Cadastrar um dispositivo com porta aberta resulta em verificações bem-sucedidas
+  com latência registrada
+- Dois dispositivos não podem ter o mesmo nome
+- Um dispositivo que para de responder gera exatamente um incidente aberto após
+  3 falhas consecutivas
+- Quando o dispositivo volta a responder, o incidente é fechado
+- Um dispositivo lento não atrasa a verificação dos demais
+- Um endereço de metadados de nuvem é recusado no cadastro
+- Um lote com linhas válidas e inválidas aceita as válidas e devolve as
+  inválidas com número e motivo
+- Os logs ao redor de um incidente são devolvidos pela janela definida
+- Sem token, qualquer rota protegida responde acesso não autorizado
+- O leitor não consegue cadastrar, alterar nem desativar dispositivos
+- As três métricas do painel batem com os dados de um conjunto de teste
+- Após reiniciar a aplicação, os dados persistidos continuam disponíveis

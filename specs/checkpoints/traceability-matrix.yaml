@@ -1,0 +1,176 @@
+traceability:
+  - requirement: "RF-01"
+    plan_items: ["Contratos: Dispositivos", "Arquitetura: DeviceService"]
+    tasks: ["T-02", "T-03", "T-05"]
+    files: []
+    status: "broken"
+  - requirement: "RF-02"
+    plan_items: ["Contratos: Dispositivos"]
+    tasks: ["T-06"]
+    files: []
+    status: "broken"
+  - requirement: "RF-03"
+    plan_items: ["Arquitetura: Checker/TcpChecker"]
+    tasks: ["T-07", "T-10"]
+    files: []
+    status: "broken"
+  - requirement: "RF-04"
+    plan_items: ["Arquitetura: Checker/HttpChecker"]
+    tasks: ["T-08", "T-10"]
+    files: []
+    status: "broken"
+  - requirement: "RF-05"
+    plan_items: ["Arquitetura: agendador e verificações paralelas"]
+    tasks: ["T-09", "T-10"]
+    files: []
+    status: "broken"
+  - requirement: "RF-06"
+    plan_items: ["Arquitetura: IncidentService"]
+    tasks: ["T-11"]
+    files: []
+    status: "broken"
+  - requirement: "RF-07"
+    plan_items: ["Contratos: histórico e incidentes"]
+    tasks: ["T-13"]
+    files: []
+    status: "broken"
+  - requirement: "RF-08"
+    plan_items: ["Contratos: Logs", "Decisão D-06"]
+    tasks: ["T-15", "T-16", "T-17"]
+    files: []
+    status: "broken"
+  - requirement: "RF-09"
+    plan_items: ["Contratos: Logs"]
+    tasks: ["T-18"]
+    files: []
+    status: "broken"
+  - requirement: "RF-10"
+    plan_items: ["Contratos: Incidentes"]
+    tasks: ["T-19"]
+    files: []
+    status: "broken"
+  - requirement: "RF-11"
+    plan_items: ["Contratos: Autenticação", "Decisões D-07 e D-08"]
+    tasks: ["T-20", "T-21"]
+    files: []
+    status: "broken"
+  - requirement: "RF-12"
+    plan_items: ["Contratos: Dispositivos e autenticação"]
+    tasks: ["T-22"]
+    files: []
+    status: "broken"
+  - requirement: "RF-13"
+    plan_items: ["Contratos: Painel"]
+    tasks: ["T-26", "T-27", "T-28"]
+    files: []
+    status: "broken"
+  - requirement: "RF-13a"
+    plan_items: ["Contratos: Painel"]
+    tasks: ["T-26", "T-27", "T-28"]
+    files: []
+    status: "broken"
+  - requirement: "RF-13b"
+    plan_items: ["Contratos: Painel"]
+    tasks: ["T-26"]
+    files: []
+    status: "broken"
+  - requirement: "RF-13c"
+    plan_items: ["Contratos: Painel"]
+    tasks: ["T-27"]
+    files: []
+    status: "broken"
+  - requirement: "RF-13d"
+    plan_items: ["Contratos: Painel"]
+    tasks: ["T-28"]
+    files: []
+    status: "broken"
+  - requirement: "RF-13e"
+    plan_items: ["Contratos: Painel"]
+    tasks: ["T-26"]
+    files: []
+    status: "broken"
+  - requirement: "RF-14"
+    plan_items: ["Decisões D-01/D-10", "Modelo de dados"]
+    tasks: ["T-02", "T-10", "T-12", "T-15", "T-20"]
+    files: []
+    status: "broken"
+  - requirement: "RF-15"
+    plan_items: ["Contratos: Paginação"]
+    tasks: ["T-06", "T-13", "T-17", "T-18", "T-19"]
+    files: []
+    status: "broken"
+  - requirement: "RN-01"
+    plan_items: ["Arquitetura: DeviceService", "Decisão D-04"]
+    tasks: ["T-02", "T-05"]
+    files: []
+    status: "broken"
+  - requirement: "RN-02"
+    plan_items: ["Arquitetura: política de alvos", "Decisão D-05"]
+    tasks: ["T-04", "T-24"]
+    files: []
+    status: "broken"
+  - requirement: "RN-03"
+    plan_items: ["Arquitetura: IncidentService", "Decisão D-03"]
+    tasks: ["T-11", "T-12"]
+    files: []
+    status: "broken"
+  - requirement: "RN-04"
+    plan_items: ["Arquitetura: IncidentService", "Decisão D-04"]
+    tasks: ["T-11"]
+    files: []
+    status: "broken"
+  - requirement: "RN-05"
+    plan_items: ["Arquitetura: CheckService"]
+    tasks: ["T-03", "T-07", "T-08"]
+    files: []
+    status: "broken"
+  - requirement: "RN-06"
+    plan_items: ["Arquitetura: agendador"]
+    tasks: ["T-03", "T-09"]
+    files: []
+    status: "broken"
+  - requirement: "RN-07"
+    plan_items: ["Arquitetura: DeviceService"]
+    tasks: ["T-06"]
+    files: []
+    status: "broken"
+  - requirement: "RN-08"
+    plan_items: ["Arquitetura: LogService", "Decisão D-06"]
+    tasks: ["T-16", "T-24"]
+    files: []
+    status: "broken"
+  - requirement: "RN-09"
+    plan_items: ["Contratos: Logs", "Decisão D-06"]
+    tasks: ["T-16", "T-17"]
+    files: []
+    status: "broken"
+  - requirement: "RN-10"
+    plan_items: ["Contratos: Incidentes"]
+    tasks: ["T-19", "T-28"]
+    files: []
+    status: "broken"
+  - requirement: "RN-11"
+    plan_items: ["Decisão D-07"]
+    tasks: ["T-20", "T-24"]
+    files: []
+    status: "broken"
+  - requirement: "RN-12"
+    plan_items: ["Decisão D-07", "Contratos: Autenticação"]
+    tasks: ["T-21"]
+    files: []
+    status: "broken"
+  - requirement: "RN-13"
+    plan_items: ["Contratos: Dispositivos"]
+    tasks: ["T-22"]
+    files: []
+    status: "broken"
+  - requirement: "RN-14"
+    plan_items: ["Decisão D-11"]
+    tasks: ["T-23"]
+    files: []
+    status: "broken"
+  - requirement: "RN-15"
+    plan_items: ["Contratos: Painel"]
+    tasks: ["T-28"]
+    files: []
+    status: "broken"

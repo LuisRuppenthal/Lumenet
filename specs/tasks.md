@@ -1,0 +1,49 @@
+# Tarefas
+
+| ID | Tarefa | Origem | Depende de | Concluída quando |
+|---|---|---|---|---|
+| T-01 | Criar projeto, estrutura de pastas, Docker Compose e pipeline de CI | Constituição | | Projeto compila e o pipeline fica verde |
+| T-02 | Adicionar .gitignore e .dockerignore | Constituição (Segurança) | T-01 | `.gitignore` bloqueia `.env`, `target/` (ou `build/`), arquivos de IDE e logs; `.dockerignore` exclui `.git`, `.env`, `target/` e `docs/` da imagem; `.env.example` com valores fictícios está versionado; `git status` não mostra `.env` |
+| T-03 | Adicionar modelo e validação de mensagens de commit | Constituição (Convenções) | T-01 | `.gitmessage` traz o modelo; o script `.githooks/commit-msg` recusa mensagem fora do padrão (título em minúscula, até 100 caracteres e sem ponto final; linha em branco; itens com `- ` e inicial maiúscula); o pipeline roda o mesmo script nos commits do push; teste do script com 1 mensagem válida e 4 inválidas |
+| T-04 | Modelar a entidade Device e a migração | RF-01, RF-14, RN-01 | T-01 | Migração aplica no banco de teste |
+| T-05 | Validar os campos do dispositivo | RF-01, RN-05, RN-06 | T-01 | Teste cobre porta, intervalo, tempo limite e endereço vazio, e lista todos os campos inválidos |
+| T-06 | Política de alvos permitidos | RN-02, D-05 | T-01 | Teste recusa endereço de metadados de nuvem e link-local, e loopback fora do perfil de desenvolvimento |
+| T-07 | Cadastrar dispositivo | RF-01, RN-01 | T-04, T-05, T-06 | Teste de integração cria e retorna 201; nome duplicado retorna 409 |
+| T-08 | Consultar, alterar e desativar dispositivo | RF-02, RF-15, RN-07 | T-07 | Teste retorna 200, 200 e 204, 404 para id inexistente, histórico preservado ao desativar e lista paginada com items, total e nextPage |
+| T-09 | Verificação TCP com tempo limite | RF-03, RN-05 | T-06 | Teste cobre porta aberta, porta fechada e tempo esgotado |
+| T-10 | Verificação HTTP sem seguir redirecionamento | RF-04, RN-05 | T-06 | Teste cobre status esperado, outro status, erro de conexão e redirecionamento |
+| T-11 | Agendador paralelo de verificações | RF-05, RN-06, D-02 | T-07, T-09, T-10 | Teste mostra que dispositivo lento não atrasa os demais, que desativado não é verificado, que o intervalo mínimo é contado entre inícios e que não há execução simultânea do mesmo dispositivo |
+| T-12 | Gravar o resultado de cada verificação | RF-05, RF-07 | T-11 | Resultado persistido com sucesso, latência e motivo do erro |
+| T-13 | Abrir e fechar incidente | RF-06, RN-03, RN-04, D-03, D-04 | T-12 | Teste: 3 falhas abrem, 1 sucesso fecha, e teste concorrente não cria dois incidentes abertos |
+| T-14 | Preservar estado após reinício | RF-14, RN-03 | T-13 | Teste de integração reinicia o contexto e incidente aberto e contagem de falhas continuam |
+| T-15 | Consultas de histórico e de incidentes | RF-07, RF-15, D-09 | T-12, T-13 | Teste de integração retorna histórico paginado por período e incidentes por situação; a resposta informa items, total e nextPage, usa tamanho padrão 100 e rejeita tamanho acima de 1000 |
+| T-16 | Documentação da API e README da fase 1 | Constituição | T-15 | `docker compose up` sobe tudo, o Swagger abre e o README explica como rodar |
+| T-17 | Modelar LogEvent e a migração | RF-08, RF-14 | T-01 | Migração aplica no banco de teste |
+| T-18 | Parser de objetos JSON de log | RF-08, RN-08, RN-09, D-06 | T-01 | Teste cobre objeto válido, campos faltando, ação desconhecida, objeto excessivamente grande e texto com caracteres de controle |
+| T-19 | Ingestão de logs em lote | RF-08, RF-15, RN-09 | T-17, T-18 | Teste aceita objetos JSON válidos, devolve inválidos com número e motivo, recusa mais de 500 linhas (400) e mais de 256 KB (413) |
+| T-20 | Consulta de logs com filtros | RF-09, RF-15, D-09 | T-19 | Teste de integração filtra por origem, ação, porta e período, com paginação que informa items, total e nextPage e respeita tamanho padrão 100 e máximo 1000 |
+| T-21 | Logs ao redor de um incidente | RF-10, RF-15, RN-10 | T-13, T-19 | Teste cobre incidente aberto, fechado, janela ampliada, janela acima de 60 recusada e lista vazia; a resposta usa paginação com items, total e nextPage |
+| T-22 | Modelar AppUser e guardar senha com hash | RF-11, RN-11, D-07, D-08 | T-01 | Teste prova que a senha não fica em texto puro e que os usuários iniciais vêm de configuração |
+| T-23 | Login e emissão do token | RF-11, RN-12, D-07 | T-22 | Credencial correta retorna token com expiração de até 15 minutos; errada retorna 401 |
+| T-24 | Proteger rotas por token e perfil | RF-12, RN-13 | T-23, T-08, T-15, T-20, T-21 | Sem token retorna 401; leitor alterando ou enviando logs retorna 403 |
+| T-25 | Limite de tentativas de login | RN-14, D-11 | T-23 | Teste: a sexta tentativa em 15 minutos retorna 429 |
+| T-26 | Corrigir 5 falhas da lista OWASP, cada uma com teste | Constituição (Segurança), RN-02, RN-08, RN-13 | T-24, T-25 | Cada falha tem teste que falhava antes da correção e passa depois |
+| T-27 | Documentar as 5 falhas no README | Constituição (Segurança) | T-26 | README traz, para cada falha, o que era, como reproduzir, o teste e a correção |
+| T-28 | Métrica: disponibilidade por dispositivo | RF-13, RF-13a, RF-13b, RF-13e, D-09 | T-12, T-24 | Teste com período conhecido confere o percentual bem-sucedido sobre todas as verificações iniciadas e devolve disponibilidade nula para dispositivo sem verificações no período |
+| T-29 | Métrica: cinco dispositivos mais instáveis | RF-13, RF-13a, RF-13c | T-13, T-24 | Teste com período conhecido confere a contagem de incidentes pela abertura no período, a ordem, o limite de cinco dispositivos e o desempate pelo nome |
+| T-30 | Métrica: incidentes com logs de negação ao redor | RF-13, RF-13a, RF-13d, RN-10, RN-15 | T-21, T-24 | Teste com período conhecido confere a contagem somente de DENY e DROP na janela inclusiva de cada incidente |
+
+## Marcos
+
+| Marco | Tarefas | Prazo |
+|---|---|---|
+| M0 | T-01 a T-03 e o repositório com estes cinco arquivos | 30/11 |
+| M1 | T-04 a T-16 | 31/12 |
+| M2 | T-17 a T-21 | 31/01 |
+| M3 | T-22 a T-24 | 15/02 |
+| M4 | T-25 a T-27 | 05/03 |
+| M5 | T-28 a T-30 | 20/04 |
+
+Corte de segurança: se o M2 não estiver pronto em 31/01, reduzir para
+analisador de arquivos de exemplo, sem endpoint de ingestão, e manter o
+monitor como destaque.
