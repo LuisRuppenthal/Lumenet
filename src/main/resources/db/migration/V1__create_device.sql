@@ -1,0 +1,23 @@
+CREATE TABLE device (
+    id UUID PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    host VARCHAR(255) NOT NULL,
+    type VARCHAR(20) NOT NULL,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    check_type VARCHAR(20) NOT NULL,
+    port INTEGER NOT NULL,
+    http_path VARCHAR(2048),
+    expected_status INTEGER,
+    interval_seconds INTEGER NOT NULL,
+    timeout_ms INTEGER NOT NULL,
+    consecutive_failures INTEGER NOT NULL DEFAULT 0,
+    created_at_utc TIMESTAMPTZ NOT NULL,
+    CONSTRAINT uk_device_name UNIQUE (name),
+    CONSTRAINT ck_device_type CHECK (type IN ('ROUTER', 'SWITCH', 'SERVER', 'SITE')),
+    CONSTRAINT ck_device_check_type CHECK (check_type IN ('TCP', 'HTTP')),
+    CONSTRAINT ck_device_port CHECK (port BETWEEN 1 AND 65535),
+    CONSTRAINT ck_device_interval CHECK (interval_seconds >= 10),
+    CONSTRAINT ck_device_timeout CHECK (timeout_ms BETWEEN 100 AND 10000),
+    CONSTRAINT ck_device_expected_status CHECK (expected_status IS NULL OR expected_status BETWEEN 100 AND 599),
+    CONSTRAINT ck_device_failures CHECK (consecutive_failures >= 0)
+);
