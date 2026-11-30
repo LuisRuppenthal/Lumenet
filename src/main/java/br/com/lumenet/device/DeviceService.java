@@ -50,7 +50,9 @@ public class DeviceService {
         }
 
         try {
-            return deviceRepository.save(device);
+            Device savedDevice = deviceRepository.save(device);
+            deviceRepository.flush();
+            return savedDevice;
         } catch (DataIntegrityViolationException exception) {
             throw new DuplicateDeviceNameException(device.getName());
         }

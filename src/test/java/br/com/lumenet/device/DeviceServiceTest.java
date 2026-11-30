@@ -11,6 +11,7 @@ import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -21,6 +22,36 @@ class DeviceServiceTest {
 
     @Mock
     private DeviceRepository deviceRepository;
+
+    @Test
+    void createsValidDeviceAndReturnsPersistedDevice() {
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            DeviceValidator validator = new DeviceValidator(
+                    factory.getValidator(),
+                    new AllowedTargetPolicy(List.of("192.0.2.0/24"), false)
+            );
+            DeviceService service = new DeviceService(deviceRepository, validator);
+            DeviceCreateRequest request = validRequest();
+            Device persistedDevice = new Device(
+                    request.name(),
+                    request.host(),
+                    request.type(),
+                    request.checkType(),
+                    request.port(),
+                    request.httpPath(),
+                    request.expectedStatus(),
+                    request.intervalSeconds(),
+                    request.timeoutMs()
+            );
+            when(deviceRepository.save(any(Device.class))).thenReturn(persistedDevice);
+
+            Device result = service.create(request);
+
+            assertSame(persistedDevice, result);
+            verify(deviceRepository).save(any(Device.class));
+            verify(deviceRepository).flush();
+        }
+    }
 
     @Test
     void rejectsDuplicateNameBeforeSaving() {
