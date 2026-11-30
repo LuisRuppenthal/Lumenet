@@ -24,6 +24,7 @@ public class CheckScheduler {
     private final DeviceRepository deviceRepository;
     private final TcpChecker tcpChecker;
     private final HttpChecker httpChecker;
+    private final CheckResultRepository checkResultRepository;
     private final Clock clock;
     private final ExecutorService executor;
     private final Map<UUID, Instant> lastStartedAt = new ConcurrentHashMap<>();
@@ -33,12 +34,14 @@ public class CheckScheduler {
     public CheckScheduler(
             DeviceRepository deviceRepository,
             TcpChecker tcpChecker,
-            HttpChecker httpChecker
+            HttpChecker httpChecker,
+            CheckResultRepository checkResultRepository
     ) {
         this(
                 deviceRepository,
                 tcpChecker,
                 httpChecker,
+                checkResultRepository,
                 Clock.systemUTC(),
                 Executors.newVirtualThreadPerTaskExecutor()
         );
@@ -51,9 +54,28 @@ public class CheckScheduler {
             Clock clock,
             ExecutorService executor
     ) {
+        this(
+                deviceRepository,
+                tcpChecker,
+                httpChecker,
+                null,
+                clock,
+                executor
+        );
+    }
+
+    CheckScheduler(
+            DeviceRepository deviceRepository,
+            TcpChecker tcpChecker,
+            HttpChecker httpChecker,
+            CheckResultRepository checkResultRepository,
+            Clock clock,
+            ExecutorService executor
+    ) {
         this.deviceRepository = deviceRepository;
         this.tcpChecker = tcpChecker;
         this.httpChecker = httpChecker;
+        this.checkResultRepository = checkResultRepository;
         this.clock = clock;
         this.executor = executor;
     }
@@ -106,14 +128,23 @@ public class CheckScheduler {
                 return;
             }
 
-            consumeOutcome(outcome);
+            consumeOutcome(current, outcome);
         } finally {
             inFlight.remove(deviceId);
         }
     }
 
-    protected void consumeOutcome(TcpCheckOutcome outcome) {
-        // T-12 persists the result; T-11 only schedules and executes it.
+    protected void consumeOutcome(Device device, TcpCheckOutcome outcome) {
+        if (checkResultRepository == null) {
+            return;
+        }
+        checkResultRepository.save(new CheckResult(
+                device,
+                clock.instant(),
+                outcome.success(),
+                outcome.latencyMs(),
+                outcome.errorMessage()
+        ));
     }
 
     @PreDestroy

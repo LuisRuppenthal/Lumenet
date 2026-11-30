@@ -22,6 +22,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -33,6 +35,8 @@ class CheckSchedulerTest {
     private final DeviceRepository repository = mock(DeviceRepository.class);
     private final TcpChecker tcpChecker = mock(TcpChecker.class);
     private final HttpChecker httpChecker = mock(HttpChecker.class);
+    private final CheckResultRepository checkResultRepository =
+            mock(CheckResultRepository.class);
     private final List<CheckScheduler> schedulers = new java.util.ArrayList<>();
 
     @AfterEach
@@ -140,6 +144,76 @@ class CheckSchedulerTest {
         Thread.sleep(100);
         org.mockito.Mockito.verify(tcpChecker,
                 org.mockito.Mockito.times(1)).check(device);
+    }
+
+    @Test
+    void successfulCheckIsPersistedWithLatencyAndNoError() throws Exception {
+        Device device = device("successful", 10);
+        when(repository.findAll()).thenReturn(List.of(device));
+        when(repository.findById(device.getId())).thenReturn(Optional.of(device));
+        CountDownLatch saved = new CountDownLatch(1);
+        when(tcpChecker.check(device)).thenReturn(TcpCheckOutcome.successful(37));
+        org.mockito.Mockito.doAnswer(invocation -> {
+            saved.countDown();
+            return invocation.getArgument(0);
+        }).when(checkResultRepository).save(org.mockito.Mockito.any(CheckResult.class));
+
+        CheckScheduler scheduler = new CheckScheduler(
+                repository,
+                tcpChecker,
+                httpChecker,
+                checkResultRepository,
+                Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
+                executor
+        );
+        schedulers.add(scheduler);
+
+        scheduler.runScheduledChecks();
+
+        assertTrue(saved.await(1, TimeUnit.SECONDS));
+        org.mockito.ArgumentCaptor<CheckResult> captor =
+                org.mockito.ArgumentCaptor.forClass(CheckResult.class);
+        org.mockito.Mockito.verify(checkResultRepository).save(captor.capture());
+        CheckResult result = captor.getValue();
+        assertEquals(device.getId(), result.getDeviceId());
+        assertTrue(result.isSuccess());
+        assertEquals(37, result.getLatencyMs());
+        assertNull(result.getErrorMessage());
+    }
+
+    @Test
+    void failedCheckIsPersistedWithLatencyAndErrorReason() throws Exception {
+        Device device = device("failed", 10);
+        when(repository.findAll()).thenReturn(List.of(device));
+        when(repository.findById(device.getId())).thenReturn(Optional.of(device));
+        CountDownLatch saved = new CountDownLatch(1);
+        when(tcpChecker.check(device))
+                .thenReturn(TcpCheckOutcome.failed(125, "Tempo limite excedido"));
+        org.mockito.Mockito.doAnswer(invocation -> {
+            saved.countDown();
+            return invocation.getArgument(0);
+        }).when(checkResultRepository).save(org.mockito.Mockito.any(CheckResult.class));
+
+        CheckScheduler scheduler = new CheckScheduler(
+                repository,
+                tcpChecker,
+                httpChecker,
+                checkResultRepository,
+                Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
+                executor
+        );
+        schedulers.add(scheduler);
+
+        scheduler.runScheduledChecks();
+
+        assertTrue(saved.await(1, TimeUnit.SECONDS));
+        org.mockito.ArgumentCaptor<CheckResult> captor =
+                org.mockito.ArgumentCaptor.forClass(CheckResult.class);
+        org.mockito.Mockito.verify(checkResultRepository).save(captor.capture());
+        CheckResult result = captor.getValue();
+        assertFalse(result.isSuccess());
+        assertEquals(125, result.getLatencyMs());
+        assertEquals("Tempo limite excedido", result.getErrorMessage());
     }
 
     private CheckScheduler schedulerAt(Instant instant) {
