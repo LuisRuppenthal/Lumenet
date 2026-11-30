@@ -12,6 +12,11 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 @Entity
 @Table(name = "device")
@@ -22,13 +27,18 @@ public class Device {
     private UUID id;
 
     @Column(nullable = false, unique = true, length = 255)
+    @NotBlank(message = "O nome não pode estar vazio")
+    @Size(max = 255, message = "O nome deve ter no máximo 255 caracteres")
     private String name;
 
     @Column(nullable = false, length = 255)
+    @NotBlank(message = "O endereço não pode estar vazio")
+    @Size(max = 255, message = "O endereço deve ter no máximo 255 caracteres")
     private String host;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
+    @NotNull(message = "O tipo é obrigatório")
     private DeviceType type;
 
     @Column(nullable = false)
@@ -36,21 +46,33 @@ public class Device {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "check_type", nullable = false, length = 20)
+    @NotNull(message = "O tipo de verificação é obrigatório")
     private CheckType checkType;
 
     @Column(nullable = false)
+    @NotNull(message = "A porta é obrigatória")
+    @Min(value = 1, message = "A porta deve estar entre 1 e 65535")
+    @Max(value = 65535, message = "A porta deve estar entre 1 e 65535")
     private Integer port;
 
     @Column(name = "http_path", length = 2048)
+    @Size(max = 2048, message = "O caminho HTTP deve ter no máximo 2048 caracteres")
     private String httpPath;
 
     @Column(name = "expected_status")
+    @Min(value = 100, message = "O status esperado deve estar entre 100 e 599")
+    @Max(value = 599, message = "O status esperado deve estar entre 100 e 599")
     private Integer expectedStatus;
 
     @Column(name = "interval_seconds", nullable = false)
+    @NotNull(message = "O intervalo é obrigatório")
+    @Min(value = 10, message = "O intervalo deve ser de no mínimo 10 segundos")
     private Integer intervalSeconds;
 
     @Column(name = "timeout_ms", nullable = false)
+    @NotNull(message = "O tempo limite é obrigatório")
+    @Min(value = 100, message = "O tempo limite deve estar entre 100 ms e 10000 ms")
+    @Max(value = 10000, message = "O tempo limite deve estar entre 100 ms e 10000 ms")
     private Integer timeoutMs;
 
     @Column(name = "consecutive_failures", nullable = false)
