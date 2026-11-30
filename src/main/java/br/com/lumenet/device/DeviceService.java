@@ -2,6 +2,7 @@ package br.com.lumenet.device;
 
 import java.util.UUID;
 
+import br.com.lumenet.incident.IncidentService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -14,10 +15,16 @@ public class DeviceService {
 
     private final DeviceRepository deviceRepository;
     private final DeviceValidator deviceValidator;
+    private final IncidentService incidentService;
 
-    public DeviceService(DeviceRepository deviceRepository, DeviceValidator deviceValidator) {
+    public DeviceService(
+            DeviceRepository deviceRepository,
+            DeviceValidator deviceValidator,
+            IncidentService incidentService
+    ) {
         this.deviceRepository = deviceRepository;
         this.deviceValidator = deviceValidator;
+        this.incidentService = incidentService;
     }
 
     @Transactional
@@ -123,5 +130,6 @@ public class DeviceService {
         Device device = get(id);
         device.deactivate();
         deviceRepository.save(device);
+        incidentService.closeOpenIncident(id);
     }
 }

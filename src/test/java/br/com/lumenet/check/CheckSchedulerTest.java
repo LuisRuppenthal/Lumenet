@@ -18,6 +18,7 @@ import br.com.lumenet.device.CheckType;
 import br.com.lumenet.device.Device;
 import br.com.lumenet.device.DeviceRepository;
 import br.com.lumenet.device.DeviceType;
+import br.com.lumenet.incident.IncidentService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -37,6 +38,7 @@ class CheckSchedulerTest {
     private final HttpChecker httpChecker = mock(HttpChecker.class);
     private final CheckResultRepository checkResultRepository =
             mock(CheckResultRepository.class);
+    private final IncidentService incidentService = mock(IncidentService.class);
     private final List<CheckScheduler> schedulers = new java.util.ArrayList<>();
 
     @AfterEach
@@ -105,7 +107,13 @@ class CheckSchedulerTest {
 
         MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
         CheckScheduler scheduler = new CheckScheduler(
-                repository, tcpChecker, httpChecker, clock, executor
+                repository,
+                tcpChecker,
+                httpChecker,
+                checkResultRepository,
+                incidentService,
+                clock,
+                executor
         );
         schedulers.add(scheduler);
 
@@ -163,6 +171,7 @@ class CheckSchedulerTest {
                 tcpChecker,
                 httpChecker,
                 checkResultRepository,
+                incidentService,
                 Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
                 executor
         );
@@ -179,6 +188,8 @@ class CheckSchedulerTest {
         assertTrue(result.isSuccess());
         assertEquals(37, result.getLatencyMs());
         assertNull(result.getErrorMessage());
+        org.mockito.Mockito.verify(incidentService)
+                .processCheckOutcome(device.getId(), true);
     }
 
     @Test
@@ -199,6 +210,7 @@ class CheckSchedulerTest {
                 tcpChecker,
                 httpChecker,
                 checkResultRepository,
+                incidentService,
                 Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
                 executor
         );
@@ -214,6 +226,8 @@ class CheckSchedulerTest {
         assertFalse(result.isSuccess());
         assertEquals(125, result.getLatencyMs());
         assertEquals("Tempo limite excedido", result.getErrorMessage());
+        org.mockito.Mockito.verify(incidentService)
+                .processCheckOutcome(device.getId(), false);
     }
 
     private CheckScheduler schedulerAt(Instant instant) {
@@ -221,6 +235,8 @@ class CheckSchedulerTest {
                 repository,
                 tcpChecker,
                 httpChecker,
+                checkResultRepository,
+                incidentService,
                 Clock.fixed(instant, ZoneOffset.UTC),
                 executor
         );

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import br.com.lumenet.incident.IncidentService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -27,6 +28,9 @@ class DeviceServiceTest {
     @Mock
     private DeviceRepository deviceRepository;
 
+    @Mock
+    private IncidentService incidentService;
+
     @Test
     void createsValidDeviceAndReturnsPersistedDevice() {
         try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
@@ -34,7 +38,8 @@ class DeviceServiceTest {
                     factory.getValidator(),
                     new AllowedTargetPolicy(List.of("192.0.2.0/24"), false)
             );
-            DeviceService service = new DeviceService(deviceRepository, validator);
+            DeviceService service = new DeviceService(
+                    deviceRepository, validator, incidentService);
             DeviceCreateRequest request = validRequest();
             Device persistedDevice = new Device(
                     request.name(),
@@ -66,7 +71,8 @@ class DeviceServiceTest {
                     factory.getValidator(),
                     new AllowedTargetPolicy(List.of("192.0.2.0/24"), false)
             );
-            DeviceService service = new DeviceService(deviceRepository, validator);
+            DeviceService service = new DeviceService(
+                    deviceRepository, validator, incidentService);
             DeviceCreateRequest request = validRequest();
 
             assertThrows(DuplicateDeviceNameException.class,
@@ -84,7 +90,8 @@ class DeviceServiceTest {
                     factory.getValidator(),
                     new AllowedTargetPolicy(List.of("192.0.2.0/24"), false)
             );
-            DeviceService service = new DeviceService(deviceRepository, validator);
+            DeviceService service = new DeviceService(
+                    deviceRepository, validator, incidentService);
             DeviceCreateRequest update = validRequest();
             update = new DeviceCreateRequest(
                     "Core router 2",
@@ -119,7 +126,8 @@ class DeviceServiceTest {
                     factory.getValidator(),
                     new AllowedTargetPolicy(List.of("192.0.2.0/24"), false)
             );
-            DeviceService service = new DeviceService(deviceRepository, validator);
+            DeviceService service = new DeviceService(
+                    deviceRepository, validator, incidentService);
             when(deviceRepository.findById(id)).thenReturn(Optional.of(device));
             when(deviceRepository.save(device)).thenReturn(device);
 
@@ -128,6 +136,7 @@ class DeviceServiceTest {
             assertFalse(device.isEnabled());
             verify(deviceRepository).save(device);
             verify(deviceRepository, never()).deleteById(id);
+            verify(incidentService).closeOpenIncident(id);
         }
     }
 
@@ -139,7 +148,8 @@ class DeviceServiceTest {
                     factory.getValidator(),
                     new AllowedTargetPolicy(List.of("192.0.2.0/24"), false)
             );
-            DeviceService service = new DeviceService(deviceRepository, validator);
+            DeviceService service = new DeviceService(
+                    deviceRepository, validator, incidentService);
             when(deviceRepository.findById(id)).thenReturn(Optional.empty());
 
             assertThrows(DeviceNotFoundException.class, () -> service.get(id));

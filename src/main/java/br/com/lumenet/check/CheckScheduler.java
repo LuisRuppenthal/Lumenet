@@ -13,6 +13,7 @@ import java.util.concurrent.Executors;
 import br.com.lumenet.device.CheckType;
 import br.com.lumenet.device.Device;
 import br.com.lumenet.device.DeviceRepository;
+import br.com.lumenet.incident.IncidentService;
 import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -25,6 +26,7 @@ public class CheckScheduler {
     private final TcpChecker tcpChecker;
     private final HttpChecker httpChecker;
     private final CheckResultRepository checkResultRepository;
+    private final IncidentService incidentService;
     private final Clock clock;
     private final ExecutorService executor;
     private final Map<UUID, Instant> lastStartedAt = new ConcurrentHashMap<>();
@@ -35,13 +37,15 @@ public class CheckScheduler {
             DeviceRepository deviceRepository,
             TcpChecker tcpChecker,
             HttpChecker httpChecker,
-            CheckResultRepository checkResultRepository
+            CheckResultRepository checkResultRepository,
+            IncidentService incidentService
     ) {
         this(
                 deviceRepository,
                 tcpChecker,
                 httpChecker,
                 checkResultRepository,
+                incidentService,
                 Clock.systemUTC(),
                 Executors.newVirtualThreadPerTaskExecutor()
         );
@@ -51,24 +55,8 @@ public class CheckScheduler {
             DeviceRepository deviceRepository,
             TcpChecker tcpChecker,
             HttpChecker httpChecker,
-            Clock clock,
-            ExecutorService executor
-    ) {
-        this(
-                deviceRepository,
-                tcpChecker,
-                httpChecker,
-                null,
-                clock,
-                executor
-        );
-    }
-
-    CheckScheduler(
-            DeviceRepository deviceRepository,
-            TcpChecker tcpChecker,
-            HttpChecker httpChecker,
             CheckResultRepository checkResultRepository,
+            IncidentService incidentService,
             Clock clock,
             ExecutorService executor
     ) {
@@ -76,6 +64,7 @@ public class CheckScheduler {
         this.tcpChecker = tcpChecker;
         this.httpChecker = httpChecker;
         this.checkResultRepository = checkResultRepository;
+        this.incidentService = incidentService;
         this.clock = clock;
         this.executor = executor;
     }
@@ -135,9 +124,6 @@ public class CheckScheduler {
     }
 
     protected void consumeOutcome(Device device, TcpCheckOutcome outcome) {
-        if (checkResultRepository == null) {
-            return;
-        }
         checkResultRepository.save(new CheckResult(
                 device,
                 clock.instant(),
@@ -145,6 +131,7 @@ public class CheckScheduler {
                 outcome.latencyMs(),
                 outcome.errorMessage()
         ));
+        incidentService.processCheckOutcome(device.getId(), outcome.success());
     }
 
     @PreDestroy
