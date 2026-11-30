@@ -36,6 +36,26 @@ public class DeviceExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(DeviceNotFoundException.class)
+    public ProblemDetail handleNotFound(DeviceNotFoundException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.NOT_FOUND,
+                exception.getMessage()
+        );
+        problem.setTitle("Não encontrado");
+        return problem;
+    }
+
+    @ExceptionHandler(DevicePaginationException.class)
+    public ProblemDetail handlePagination(DevicePaginationException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                exception.getMessage()
+        );
+        problem.setTitle("Dados inválidos");
+        return problem;
+    }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ProblemDetail handleUnreadableRequest(HttpMessageNotReadableException exception) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(

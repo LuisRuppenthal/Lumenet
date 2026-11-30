@@ -1,6 +1,11 @@
 package br.com.lumenet.device;
 
+import java.util.UUID;
+
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -56,5 +61,67 @@ public class DeviceService {
         } catch (DataIntegrityViolationException exception) {
             throw new DuplicateDeviceNameException(device.getName());
         }
+    }
+
+    @Transactional(readOnly = true)
+    public Device get(UUID id) {
+        return deviceRepository.findById(id)
+                .orElseThrow(() -> new DeviceNotFoundException(id));
+    }
+
+    @Transactional(readOnly = true)
+    public PagedDeviceResponse list(int page, int size) {
+        if (page < 0) {
+            throw new DevicePaginationException("A página deve ser maior ou igual a zero");
+        }
+        if (size < 1 || size > 1000) {
+            throw new DevicePaginationException("O tamanho da página deve estar entre 1 e 1000");
+        }
+
+        Page<Device> result = deviceRepository.findAll(
+                PageRequest.of(page, size, Sort.by("name").ascending())
+        );
+        return new PagedDeviceResponse(
+                result.getContent().stream().map(DeviceResponse::from).toList(),
+                result.getTotalElements(),
+                result.hasNext() ? result.getNumber() + 1 : null
+        );
+    }
+
+    @Transactional
+    public Device update(UUID id, DeviceCreateRequest request) {
+        Device device = get(id);
+        if (request == null) {
+            throw new DeviceValidationException(
+                    new DeviceValidationResult(java.util.Map.of(
+                            "device",
+                            java.util.List.of("O dispositivo é obrigatório")
+                    ))
+            );
+        }
+        if (deviceRepository.existsByNameAndIdNot(request.name(), id)) {
+            throw new DuplicateDeviceNameException(request.name());
+        }
+
+        device.update(request);
+        DeviceValidationResult validation = deviceValidator.validate(device);
+        if (!validation.isValid()) {
+            throw new DeviceValidationException(validation);
+        }
+
+        try {
+            Device savedDevice = deviceRepository.save(device);
+            deviceRepository.flush();
+            return savedDevice;
+        } catch (DataIntegrityViolationException exception) {
+            throw new DuplicateDeviceNameException(request.name());
+        }
+    }
+
+    @Transactional
+    public void deactivate(UUID id) {
+        Device device = get(id);
+        device.deactivate();
+        deviceRepository.save(device);
     }
 }

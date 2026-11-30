@@ -161,4 +161,34 @@ public class Device {
     public Instant getCreatedAtUtc() {
         return createdAtUtc;
     }
+
+    public boolean update(DeviceCreateRequest request) {
+        boolean operationalChange =
+                !java.util.Objects.equals(host, request.host())
+                        || !java.util.Objects.equals(checkType, request.checkType())
+                        || !java.util.Objects.equals(port, request.port())
+                        || !java.util.Objects.equals(httpPath, request.httpPath())
+                        || !java.util.Objects.equals(expectedStatus, request.expectedStatus())
+                        || !java.util.Objects.equals(intervalSeconds, request.intervalSeconds())
+                        || !java.util.Objects.equals(timeoutMs, request.timeoutMs());
+
+        name = request.name();
+        host = request.host();
+        type = request.type();
+        checkType = request.checkType();
+        port = request.port();
+        httpPath = request.httpPath();
+        expectedStatus = request.expectedStatus();
+        intervalSeconds = request.intervalSeconds();
+        timeoutMs = request.timeoutMs();
+
+        if (operationalChange) {
+            consecutiveFailures = 0;
+        }
+        return operationalChange;
+    }
+
+    public void deactivate() {
+        enabled = false;
+    }
 }

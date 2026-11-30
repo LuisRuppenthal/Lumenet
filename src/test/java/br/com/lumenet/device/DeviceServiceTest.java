@@ -1,6 +1,8 @@
 package br.com.lumenet.device;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -12,6 +14,8 @@ import jakarta.validation.ValidatorFactory;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -71,6 +75,77 @@ class DeviceServiceTest {
         }
     }
 
+    @Test
+    void updatesDeviceAndResetsConsecutiveFailuresWhenOperationalSettingsChange() {
+        UUID id = UUID.randomUUID();
+        Device persisted = validDevice();
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            DeviceValidator validator = new DeviceValidator(
+                    factory.getValidator(),
+                    new AllowedTargetPolicy(List.of("192.0.2.0/24"), false)
+            );
+            DeviceService service = new DeviceService(deviceRepository, validator);
+            DeviceCreateRequest update = validRequest();
+            update = new DeviceCreateRequest(
+                    "Core router 2",
+                    "192.0.2.20",
+                    update.type(),
+                    update.checkType(),
+                    8443,
+                    update.httpPath(),
+                    update.expectedStatus(),
+                    update.intervalSeconds(),
+                    update.timeoutMs()
+            );
+            when(deviceRepository.findById(id)).thenReturn(Optional.of(persisted));
+            when(deviceRepository.existsByNameAndIdNot("Core router 2", id)).thenReturn(false);
+            when(deviceRepository.save(any(Device.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+            Device result = service.update(id, update);
+
+            assertEquals("192.0.2.20", result.getHost());
+            assertEquals(8443, result.getPort());
+            assertEquals(0, result.getConsecutiveFailures());
+            verify(deviceRepository).flush();
+        }
+    }
+
+    @Test
+    void deactivatesDeviceWithoutDeletingIt() {
+        UUID id = UUID.randomUUID();
+        Device device = validDevice();
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            DeviceValidator validator = new DeviceValidator(
+                    factory.getValidator(),
+                    new AllowedTargetPolicy(List.of("192.0.2.0/24"), false)
+            );
+            DeviceService service = new DeviceService(deviceRepository, validator);
+            when(deviceRepository.findById(id)).thenReturn(Optional.of(device));
+            when(deviceRepository.save(device)).thenReturn(device);
+
+            service.deactivate(id);
+
+            assertFalse(device.isEnabled());
+            verify(deviceRepository).save(device);
+            verify(deviceRepository, never()).deleteById(id);
+        }
+    }
+
+    @Test
+    void rejectsUnknownDevice() {
+        UUID id = UUID.randomUUID();
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            DeviceValidator validator = new DeviceValidator(
+                    factory.getValidator(),
+                    new AllowedTargetPolicy(List.of("192.0.2.0/24"), false)
+            );
+            DeviceService service = new DeviceService(deviceRepository, validator);
+            when(deviceRepository.findById(id)).thenReturn(Optional.empty());
+
+            assertThrows(DeviceNotFoundException.class, () -> service.get(id));
+        }
+    }
+
     private static DeviceCreateRequest validRequest() {
         return new DeviceCreateRequest(
                 "Core router",
@@ -82,6 +157,21 @@ class DeviceServiceTest {
                 null,
                 10,
                 1000
+        );
+    }
+
+    private static Device validDevice() {
+        DeviceCreateRequest request = validRequest();
+        return new Device(
+                request.name(),
+                request.host(),
+                request.type(),
+                request.checkType(),
+                request.port(),
+                request.httpPath(),
+                request.expectedStatus(),
+                request.intervalSeconds(),
+                request.timeoutMs()
         );
     }
 }

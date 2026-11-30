@@ -14,7 +14,12 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.util.UUID;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -40,6 +45,9 @@ class DeviceControllerIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private DeviceRepository deviceRepository;
 
     @BeforeEach
     void cleanDevices() {
@@ -70,6 +78,73 @@ class DeviceControllerIntegrationTest {
                         .content(validDeviceJson("Core router")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Conflito"));
+    }
+
+    @Test
+    void getsUpdatesAndDeactivatesDevice() throws Exception {
+        mockMvc.perform(post("/api/devices")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validDeviceJson("Core router")))
+                .andExpect(status().isCreated());
+        UUID id = deviceRepository.findAll().getFirst().getId();
+
+        mockMvc.perform(get("/api/devices/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Core router"));
+
+        mockMvc.perform(put("/api/devices/{id}", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validDeviceJson("Updated router")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Updated router"));
+
+        mockMvc.perform(delete("/api/devices/{id}", id))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/devices/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(false));
+    }
+
+    @Test
+    void returnsNotFoundForUnknownDevice() throws Exception {
+        mockMvc.perform(get("/api/devices/{id}", UUID.randomUUID()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Não encontrado"));
+
+        mockMvc.perform(put("/api/devices/{id}", UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validDeviceJson("Unknown")))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(delete("/api/devices/{id}", UUID.randomUUID()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void listsDevicesWithPaginationOrderedByName() throws Exception {
+        mockMvc.perform(post("/api/devices")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validDeviceJson("Zulu router")))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/devices")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validDeviceJson("Alpha router")))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/devices")
+                        .param("page", "0")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isArray())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].name").value("Alpha router"))
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.nextPage").value(1));
+
+        mockMvc.perform(get("/api/devices")
+                        .param("size", "1001"))
+                .andExpect(status().isBadRequest());
     }
 
     private static String validDeviceJson(String name) {
