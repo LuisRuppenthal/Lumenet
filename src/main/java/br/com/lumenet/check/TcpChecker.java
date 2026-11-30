@@ -1,0 +1,69 @@
+package br.com.lumenet.check;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
+
+import br.com.lumenet.device.AllowedTargetPolicy;
+import br.com.lumenet.device.Device;
+
+public class TcpChecker implements Checker {
+
+    @FunctionalInterface
+    interface SocketFactory {
+        Socket create();
+    }
+
+    private final AllowedTargetPolicy allowedTargetPolicy;
+    private final SocketFactory socketFactory;
+
+    public TcpChecker() {
+        this(new AllowedTargetPolicy());
+    }
+
+    public TcpChecker(AllowedTargetPolicy allowedTargetPolicy) {
+        this(allowedTargetPolicy, Socket::new);
+    }
+
+    TcpChecker(AllowedTargetPolicy allowedTargetPolicy, SocketFactory socketFactory) {
+        this.allowedTargetPolicy = allowedTargetPolicy;
+        this.socketFactory = socketFactory;
+    }
+
+    @Override
+    public TcpCheckOutcome check(Device device) {
+        if (device == null) {
+            return TcpCheckOutcome.failed(0, "O dispositivo não pode ser nulo");
+        }
+        return check(device.getHost(), device.getPort(), device.getTimeoutMs());
+    }
+
+    public TcpCheckOutcome check(String host, int port, int timeoutMs) {
+        if (host == null || host.isBlank()) {
+            return TcpCheckOutcome.failed(0, "O endereço não pode estar vazio");
+        }
+        String rejectionReason = allowedTargetPolicy.rejectionReason(host);
+        if (rejectionReason != null) {
+            return TcpCheckOutcome.failed(0, rejectionReason);
+        }
+
+        long startedAt = System.nanoTime();
+        try (Socket socket = socketFactory.create()) {
+            socket.connect(new InetSocketAddress(host, port), timeoutMs);
+            long latencyMs = elapsedMillis(startedAt);
+            return TcpCheckOutcome.successful(latencyMs);
+        } catch (SocketTimeoutException exception) {
+            return TcpCheckOutcome.failed(elapsedMillis(startedAt), "Tempo limite excedido");
+        } catch (IOException exception) {
+            return TcpCheckOutcome.failed(
+                    elapsedMillis(startedAt),
+                    "Não foi possível conectar ao endereço"
+            );
+        }
+    }
+
+    private long elapsedMillis(long startedAt) {
+        return Math.max(0, (System.nanoTime() - startedAt) / 1_000_000);
+    }
+}
