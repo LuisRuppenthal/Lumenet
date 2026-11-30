@@ -10,7 +10,9 @@ import java.time.Duration;
 
 import br.com.lumenet.device.AllowedTargetPolicy;
 import br.com.lumenet.device.Device;
+import org.springframework.stereotype.Component;
 
+@Component
 public class HttpChecker implements Checker {
 
     private final AllowedTargetPolicy allowedTargetPolicy;

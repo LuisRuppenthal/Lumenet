@@ -7,7 +7,9 @@ import java.net.SocketTimeoutException;
 
 import br.com.lumenet.device.AllowedTargetPolicy;
 import br.com.lumenet.device.Device;
+import org.springframework.stereotype.Component;
 
+@Component
 public class TcpChecker implements Checker {
 
     @FunctionalInterface

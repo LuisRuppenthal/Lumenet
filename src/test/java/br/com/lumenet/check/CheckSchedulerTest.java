@@ -1,0 +1,205 @@
+package br.com.lumenet.check;
+
+import java.lang.reflect.Field;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import br.com.lumenet.device.CheckType;
+import br.com.lumenet.device.Device;
+import br.com.lumenet.device.DeviceRepository;
+import br.com.lumenet.device.DeviceType;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class CheckSchedulerTest {
+
+    private final ExecutorService executor =
+            Executors.newVirtualThreadPerTaskExecutor();
+    private final DeviceRepository repository = mock(DeviceRepository.class);
+    private final TcpChecker tcpChecker = mock(TcpChecker.class);
+    private final HttpChecker httpChecker = mock(HttpChecker.class);
+    private final List<CheckScheduler> schedulers = new java.util.ArrayList<>();
+
+    @AfterEach
+    void tearDown() {
+        schedulers.forEach(CheckScheduler::shutdown);
+        executor.shutdownNow();
+    }
+
+    @Test
+    void slowDeviceDoesNotDelayOtherDevices() throws Exception {
+        Device slow = device("slow", 10);
+        Device fast = device("fast", 10);
+        when(repository.findAll()).thenReturn(List.of(slow, fast));
+        when(repository.findById(slow.getId())).thenReturn(Optional.of(slow));
+        when(repository.findById(fast.getId())).thenReturn(Optional.of(fast));
+
+        CountDownLatch slowStarted = new CountDownLatch(1);
+        CountDownLatch releaseSlow = new CountDownLatch(1);
+        CountDownLatch fastChecked = new CountDownLatch(1);
+        when(tcpChecker.check(slow)).thenAnswer(invocation -> {
+            slowStarted.countDown();
+            releaseSlow.await(5, TimeUnit.SECONDS);
+            return TcpCheckOutcome.successful(100);
+        });
+        when(tcpChecker.check(fast)).thenAnswer(invocation -> {
+            fastChecked.countDown();
+            return TcpCheckOutcome.successful(1);
+        });
+
+        CheckScheduler scheduler = schedulerAt(Instant.parse("2026-01-01T00:00:00Z"));
+        scheduler.runScheduledChecks();
+
+        assertTrue(slowStarted.await(1, TimeUnit.SECONDS));
+        assertTrue(fastChecked.await(1, TimeUnit.SECONDS));
+        releaseSlow.countDown();
+    }
+
+    @Test
+    void disabledDeviceIsNotChecked() {
+        Device disabled = device("disabled", 10);
+        disabled.deactivate();
+        when(repository.findAll()).thenReturn(List.of(disabled));
+
+        schedulerAt(Instant.parse("2026-01-01T00:00:00Z")).runScheduledChecks();
+
+        org.mockito.Mockito.verify(tcpChecker, org.mockito.Mockito.never()).check(disabled);
+        org.mockito.Mockito.verify(httpChecker, org.mockito.Mockito.never()).check(disabled);
+    }
+
+    @Test
+    void minimumIntervalIsMeasuredBetweenStarts() throws Exception {
+        Device device = device("device", 10);
+        when(repository.findAll()).thenReturn(List.of(device));
+        when(repository.findById(device.getId())).thenReturn(Optional.of(device));
+        CountDownLatch firstChecked = new CountDownLatch(1);
+        CountDownLatch secondChecked = new CountDownLatch(1);
+        AtomicInteger checks = new AtomicInteger();
+        when(tcpChecker.check(device)).thenAnswer(invocation -> {
+            if (checks.incrementAndGet() == 1) {
+                firstChecked.countDown();
+            } else {
+                secondChecked.countDown();
+            }
+            return TcpCheckOutcome.successful(1);
+        });
+
+        MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
+        CheckScheduler scheduler = new CheckScheduler(
+                repository, tcpChecker, httpChecker, clock, executor
+        );
+        schedulers.add(scheduler);
+
+        scheduler.runScheduledChecks();
+        assertTrue(firstChecked.await(1, TimeUnit.SECONDS));
+        clock.advance(Duration.ofSeconds(9));
+        scheduler.runScheduledChecks();
+        clock.advance(Duration.ofSeconds(1));
+        scheduler.runScheduledChecks();
+
+        assertTrue(secondChecked.await(1, TimeUnit.SECONDS));
+        org.mockito.Mockito.verify(tcpChecker,
+                org.mockito.Mockito.times(2)).check(device);
+    }
+
+    @Test
+    void sameDeviceIsNotStartedSimultaneously() throws Exception {
+        Device device = device("device", 10);
+        when(repository.findAll()).thenReturn(List.of(device));
+        when(repository.findById(device.getId())).thenReturn(Optional.of(device));
+
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(tcpChecker.check(device)).thenAnswer(invocation -> {
+            started.countDown();
+            release.await(5, TimeUnit.SECONDS);
+            return TcpCheckOutcome.successful(1);
+        });
+
+        CheckScheduler scheduler = schedulerAt(Instant.parse("2026-01-01T00:00:00Z"));
+        scheduler.runScheduledChecks();
+        assertTrue(started.await(1, TimeUnit.SECONDS));
+
+        scheduler.runScheduledChecks();
+        release.countDown();
+        Thread.sleep(100);
+        org.mockito.Mockito.verify(tcpChecker,
+                org.mockito.Mockito.times(1)).check(device);
+    }
+
+    private CheckScheduler schedulerAt(Instant instant) {
+        CheckScheduler scheduler = new CheckScheduler(
+                repository,
+                tcpChecker,
+                httpChecker,
+                Clock.fixed(instant, ZoneOffset.UTC),
+                executor
+        );
+        schedulers.add(scheduler);
+        return scheduler;
+    }
+
+    private Device device(String name, int intervalSeconds) {
+        Device device = new Device(
+                name,
+                "127.0.0.1",
+                DeviceType.SERVER,
+                CheckType.TCP,
+                443,
+                null,
+                null,
+                intervalSeconds,
+                1000
+        );
+        try {
+            Field id = Device.class.getDeclaredField("id");
+            id.setAccessible(true);
+            id.set(device, UUID.randomUUID());
+            return device;
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
+    private static class MutableClock extends Clock {
+        private Instant instant;
+
+        MutableClock(Instant instant) {
+            this.instant = instant;
+        }
+
+        void advance(Duration duration) {
+            instant = instant.plus(duration);
+        }
+
+        @Override
+        public ZoneOffset getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return instant;
+        }
+    }
+}
