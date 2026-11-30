@@ -1,5 +1,6 @@
 package br.com.lumenet.device;
 
+import java.util.List;
 import java.util.Set;
 
 import jakarta.validation.Validation;
@@ -17,12 +18,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DeviceValidatorTest {
 
     private ValidatorFactory validatorFactory;
+    private Validator jakartaValidator;
     private DeviceValidator validator;
 
     @BeforeEach
     void setUp() {
         validatorFactory = Validation.buildDefaultValidatorFactory();
-        Validator jakartaValidator = validatorFactory.getValidator();
+        jakartaValidator = validatorFactory.getValidator();
         validator = new DeviceValidator(jakartaValidator);
     }
 
@@ -93,5 +95,76 @@ class DeviceValidatorTest {
         assertFalse(result.isValid());
         assertTrue(result.getInvalidFields().contains("port"));
         assertTrue(result.getInvalidFields().contains("timeoutMs"));
+    }
+
+    @Test
+    void rejectsCloudMetadataAndLinkLocalAddresses() {
+        Device metadataDevice = new Device(
+                "Metadados",
+                "169.254.169.254",
+                DeviceType.SERVER,
+                CheckType.HTTP,
+                80,
+                null,
+                200,
+                10,
+                1000
+        );
+        Device linkLocalDevice = new Device(
+                "Rede local",
+                "169.254.20.10",
+                DeviceType.SERVER,
+                CheckType.TCP,
+                443,
+                null,
+                null,
+                10,
+                1000
+        );
+
+        assertFalse(validator.validate(metadataDevice).isValid());
+        assertFalse(validator.validate(linkLocalDevice).isValid());
+    }
+
+    @Test
+    void rejectsLoopbackOutsideDevelopmentProfile() {
+        Device device = new Device(
+                "Loopback",
+                "127.0.0.1",
+                DeviceType.SERVER,
+                CheckType.TCP,
+                443,
+                null,
+                null,
+                10,
+                1000
+        );
+
+        DeviceValidationResult result = validator.validate(device);
+
+        assertFalse(result.isValid());
+        assertTrue(result.getFieldErrors().get("host").stream()
+                .anyMatch(message -> message.contains("desenvolvimento")));
+    }
+
+    @Test
+    void allowsLoopbackWhenDevelopmentPolicyIsEnabled() {
+        AllowedTargetPolicy developmentPolicy =
+                new AllowedTargetPolicy(List.of("127.0.0.0/8"), true);
+        DeviceValidator developmentValidator =
+                new DeviceValidator(jakartaValidator, developmentPolicy);
+        Device device = new Device(
+                "Loopback",
+                "127.0.0.1",
+                DeviceType.SERVER,
+                CheckType.TCP,
+                443,
+                null,
+                null,
+                10,
+                1000
+        );
+
+        assertTrue(developmentValidator.isValid(device));
     }
 }

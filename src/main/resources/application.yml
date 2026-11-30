@@ -14,3 +14,7 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+
+lumenet:
+  targets:
+    allowed-cidrs: ${LUMENET_ALLOWED_TARGET_CIDRS:0.0.0.0/0,::/0}
