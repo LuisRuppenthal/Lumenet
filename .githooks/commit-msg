@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
 set -euo pipefail
+shopt -u nocasematch
 
 message_file="${1:-}"
 
@@ -32,7 +33,7 @@ if [[ "$title" =~ [.]$ ]]; then
     exit 1
 fi
 
-if [[ ! "$title" =~ ^[a-z] ]]; then
+if [[ ! "$title" =~ ^[[:lower:]] ]]; then
     echo "Erro: o título deve começar com letra minúscula." >&2
     exit 1
 fi
@@ -53,7 +54,7 @@ for ((i = 2; i <= last_index; i++)); do
     if [[ -z "$line" ]]; then
         continue
     fi
-    if [[ ! "$line" =~ ^-\ [A-ZÁÀÂÃÉÊÍÓÔÕÚÜÇ] ]]; then
+    if [[ ! "$line" =~ ^-\ [[:upper:]] ]]; then
         echo "Erro: cada item do corpo deve começar com '- ' e verbo no presente iniciado por letra maiúscula." >&2
         exit 1
     fi

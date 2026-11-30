@@ -57,16 +57,42 @@ class T03CommitMessageTest {
         }
     }
 
+    @Test
+    void rejectsInvalidMessagesWhenBashNocaseMatchIsEnabled() throws Exception {
+        Path bashEnv = Files.createTempFile("lumenet-bash-env-", ".sh");
+        Files.writeString(bashEnv, "shopt -s nocasematch\n", StandardCharsets.UTF_8);
+        String invalidMessage = """
+                Implementado modelo de mensagens de commit
+
+                - Adiciona modelo .gitmessage
+                """;
+
+        try {
+            assertTrue(runCommitMsg(invalidMessage, bashEnv) != 0,
+                    "Mensagem inválida foi aceita com nocasematch ativo");
+        } finally {
+            Files.deleteIfExists(bashEnv);
+        }
+    }
+
     private int runCommitMsg(String message) throws Exception {
+        return runCommitMsg(message, null);
+    }
+
+    private int runCommitMsg(String message, Path bashEnv) throws Exception {
         assertTrue(Files.isRegularFile(commitMsgScript), "Hook commit-msg não encontrado");
 
         Path messageFile = Files.createTempFile("lumenet-commit-msg-", ".txt");
         Files.writeString(messageFile, message, StandardCharsets.UTF_8);
 
         String bash = findBash();
-        Process process = new ProcessBuilder(bash, commitMsgScript.toString(), messageFile.toString())
-                .redirectErrorStream(true)
-                .start();
+        ProcessBuilder processBuilder = new ProcessBuilder(
+                bash, commitMsgScript.toString(), messageFile.toString()
+        ).redirectErrorStream(true);
+        if (bashEnv != null) {
+            processBuilder.environment().put("BASH_ENV", bashEnv.toString());
+        }
+        Process process = processBuilder.start();
         int exitCode = process.waitFor();
 
         Files.deleteIfExists(messageFile);
