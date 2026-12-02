@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import br.com.lumenet.check.CheckHistoryController;
 import br.com.lumenet.incident.IncidentController;
+import br.com.lumenet.incident.IncidentNotFoundException;
 import br.com.lumenet.log.LogQueryController;
 
 @RestControllerAdvice(assignableTypes = {
@@ -33,6 +34,16 @@ public class QueryExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ProblemDetail handleInvalidParameter(MethodArgumentTypeMismatchException exception) {
         return badRequest("O parâmetro '" + exception.getName() + "' é inválido");
+    }
+
+    @ExceptionHandler(IncidentNotFoundException.class)
+    public ProblemDetail handleIncidentNotFound(IncidentNotFoundException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.NOT_FOUND,
+                exception.getMessage()
+        );
+        problem.setTitle("Incidente não encontrado");
+        return problem;
     }
 
     private ProblemDetail badRequest(String detail) {

@@ -1,13 +1,19 @@
 package br.com.lumenet.incident;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import br.com.lumenet.device.CheckType;
 import br.com.lumenet.device.Device;
 import br.com.lumenet.device.DeviceRepository;
 import br.com.lumenet.device.DeviceType;
+import br.com.lumenet.log.LogAction;
+import br.com.lumenet.log.LogEvent;
+import br.com.lumenet.log.LogEventRepository;
+import br.com.lumenet.log.LogProtocol;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,8 +59,12 @@ class IncidentControllerIntegrationTest {
     @Autowired
     private IncidentRepository incidentRepository;
 
+    @Autowired
+    private LogEventRepository logEventRepository;
+
     @BeforeEach
     void cleanDatabase() {
+        jdbcTemplate.update("DELETE FROM log_event");
         jdbcTemplate.update("DELETE FROM incident");
         jdbcTemplate.update("DELETE FROM check_result");
         jdbcTemplate.update("DELETE FROM device");
@@ -111,6 +121,86 @@ class IncidentControllerIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void returnsClosedIncidentLogsWithinExpandedWindowWithPagination() throws Exception {
+        Instant openedAt = Instant.parse("2026-01-01T12:00:00Z");
+        Device device = createDevices(1, 200).getFirst();
+        Incident incident = new Incident(device, openedAt);
+        incident.close(openedAt.plusSeconds(5 * 60));
+        incidentRepository.saveAndFlush(incident);
+        logEventRepository.saveAllAndFlush(List.of(
+                log(openedAt.minusSeconds(10 * 60)),
+                log(openedAt.plusSeconds(15 * 60)),
+                log(openedAt.minusSeconds(10 * 60 + 1)),
+                log(openedAt.plusSeconds(15 * 60 + 1))
+        ));
+
+        mockMvc.perform(get("/api/incidents/{id}/logs", incident.getId())
+                        .param("window", "10")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].eventTimeUtc")
+                        .value(openedAt.plusSeconds(15 * 60).toString()))
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.nextPage").value(1));
+
+        mockMvc.perform(get("/api/incidents/{id}/logs", incident.getId())
+                        .param("window", "10")
+                        .param("page", "1")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].eventTimeUtc")
+                        .value(openedAt.minusSeconds(10 * 60).toString()))
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.nextPage").doesNotExist());
+    }
+
+    @Test
+    void includesLogsThroughNowForOpenIncidents() throws Exception {
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        Device device = createDevices(1, 300).getFirst();
+        Incident incident = incidentRepository.saveAndFlush(
+                new Incident(device, now.minusSeconds(60))
+        );
+        logEventRepository.saveAndFlush(log(now));
+
+        mockMvc.perform(get("/api/incidents/{id}/logs", incident.getId())
+                        .param("window", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].eventTimeUtc").value(now.toString()))
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.nextPage").doesNotExist());
+    }
+
+    @Test
+    void returnsEmptyPageAndRejectsWindowAboveSixtyMinutes() throws Exception {
+        Instant openedAt = Instant.parse("2026-01-01T12:00:00Z");
+        Device device = createDevices(1, 400).getFirst();
+        Incident incident = new Incident(device, openedAt);
+        incident.close(openedAt.plusSeconds(60));
+        incidentRepository.saveAndFlush(incident);
+
+        mockMvc.perform(get("/api/incidents/{id}/logs", incident.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0))
+                .andExpect(jsonPath("$.total").value(0))
+                .andExpect(jsonPath("$.nextPage").doesNotExist());
+
+        mockMvc.perform(get("/api/incidents/{id}/logs", incident.getId())
+                        .param("window", "61"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Dados inválidos"));
+    }
+
+    @Test
+    void returnsNotFoundForUnknownIncident() throws Exception {
+        mockMvc.perform(get("/api/incidents/{id}/logs", UUID.randomUUID()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Incidente não encontrado"));
+    }
+
     private List<Device> createDevices(int count, int firstIndex) {
         List<Device> devices = new ArrayList<>();
         for (int index = 0; index < count; index++) {
@@ -127,5 +217,18 @@ class IncidentControllerIntegrationTest {
             ));
         }
         return deviceRepository.saveAllAndFlush(devices);
+    }
+
+    private LogEvent log(Instant eventTime) {
+        return new LogEvent(
+                eventTime,
+                "router-a",
+                LogAction.DENY,
+                "192.0.2.1",
+                "198.51.100.1",
+                443,
+                LogProtocol.TCP,
+                "{}"
+        );
     }
 }
