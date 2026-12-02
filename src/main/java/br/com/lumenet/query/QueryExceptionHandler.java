@@ -9,10 +9,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import br.com.lumenet.check.CheckHistoryController;
 import br.com.lumenet.incident.IncidentController;
+import br.com.lumenet.log.LogQueryController;
 
 @RestControllerAdvice(assignableTypes = {
         CheckHistoryController.class,
-        IncidentController.class
+        IncidentController.class,
+        LogQueryController.class
 })
 public class QueryExceptionHandler {
 
