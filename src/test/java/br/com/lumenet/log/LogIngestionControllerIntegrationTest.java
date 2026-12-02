@@ -1,5 +1,8 @@
 package br.com.lumenet.log;
 
+import br.com.lumenet.auth.AppUserRole;
+import br.com.lumenet.auth.JwtTestSupport;
+import br.com.lumenet.auth.JwtTokenService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -10,6 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.context.WebApplicationContext;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -35,6 +39,11 @@ class LogIngestionControllerIntegrationTest {
     }
 
     @Autowired
+    private WebApplicationContext webApplicationContext;
+
+    @Autowired
+    private JwtTokenService jwtTokenService;
+
     private MockMvc mockMvc;
 
     @Autowired
@@ -43,6 +52,7 @@ class LogIngestionControllerIntegrationTest {
     @BeforeEach
     void cleanLogEvents() {
         jdbcTemplate.update("DELETE FROM log_event");
+        mockMvc = JwtTestSupport.withAdminToken(webApplicationContext, jwtTokenService);
     }
 
     @Test
@@ -81,6 +91,15 @@ class LogIngestionControllerIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail")
                         .value("O lote de logs não pode exceder 500 linhas"));
+    }
+
+    @Test
+    void requiresAdministratorRoleToIngestLogs() throws Exception {
+        JwtTestSupport.withRoleToken(webApplicationContext, jwtTokenService, AppUserRole.READER)
+                .perform(post("/api/logs")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"lines\":[]}"))
+                .andExpect(status().isForbidden());
     }
 
     @Test

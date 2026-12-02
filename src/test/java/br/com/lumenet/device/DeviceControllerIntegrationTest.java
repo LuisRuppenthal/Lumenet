@@ -1,5 +1,8 @@
 package br.com.lumenet.device;
 
+import br.com.lumenet.auth.AppUserRole;
+import br.com.lumenet.auth.JwtTestSupport;
+import br.com.lumenet.auth.JwtTokenService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -10,6 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.context.WebApplicationContext;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -41,6 +45,11 @@ class DeviceControllerIntegrationTest {
     }
 
     @Autowired
+    private WebApplicationContext webApplicationContext;
+
+    @Autowired
+    private JwtTokenService jwtTokenService;
+
     private MockMvc mockMvc;
 
     @Autowired
@@ -52,6 +61,7 @@ class DeviceControllerIntegrationTest {
     @BeforeEach
     void cleanDevices() {
         jdbcTemplate.update("DELETE FROM device");
+        mockMvc = JwtTestSupport.withAdminToken(webApplicationContext, jwtTokenService);
     }
 
     @Test
@@ -78,6 +88,19 @@ class DeviceControllerIntegrationTest {
                         .content(validDeviceJson("Core router")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Conflito"));
+    }
+
+    @Test
+    void requiresAuthenticationAndAdministratorRoleForDeviceChanges() throws Exception {
+        JwtTestSupport.withoutToken(webApplicationContext)
+                .perform(get("/api/devices"))
+                .andExpect(status().isUnauthorized());
+
+        JwtTestSupport.withRoleToken(webApplicationContext, jwtTokenService, AppUserRole.READER)
+                .perform(post("/api/devices")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validDeviceJson("Reader device")))
+                .andExpect(status().isForbidden());
     }
 
     @Test

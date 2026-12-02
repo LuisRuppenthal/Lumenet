@@ -1,6 +1,7 @@
 package br.com.lumenet.auth;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
 
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JwtTokenServiceTest {
 
@@ -57,6 +59,28 @@ class JwtTokenServiceTest {
                         new AppUser("reader", "bcrypt-hash", AppUserRole.READER)
                 )
         );
+    }
+
+    @Test
+    void rejectsExpiredToken() throws Exception {
+        String header = Base64.getUrlEncoder().withoutPadding().encodeToString(
+                "{\"alg\":\"HS256\",\"typ\":\"JWT\"}".getBytes(StandardCharsets.UTF_8)
+        );
+        String payload = Base64.getUrlEncoder().withoutPadding().encodeToString(
+                objectMapper.writeValueAsBytes(Map.of(
+                        "sub", "reader",
+                        "role", "READER",
+                        "exp", Instant.now().getEpochSecond() - 1
+                ))
+        );
+        String signingInput = header + "." + payload;
+        String token = signingInput + "."
+                + Base64.getUrlEncoder().withoutPadding()
+                        .encodeToString(signForTest(signingInput));
+
+        assertTrue(new JwtTokenService(objectMapper, TEST_SECRET)
+                .verifyToken(token)
+                .isEmpty());
     }
 
     private byte[] decode(String value) {

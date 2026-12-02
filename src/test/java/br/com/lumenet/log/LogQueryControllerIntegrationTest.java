@@ -4,6 +4,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
+import br.com.lumenet.auth.JwtTestSupport;
+import br.com.lumenet.auth.JwtTokenService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,6 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.context.WebApplicationContext;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -38,6 +41,11 @@ class LogQueryControllerIntegrationTest {
     }
 
     @Autowired
+    private WebApplicationContext webApplicationContext;
+
+    @Autowired
+    private JwtTokenService jwtTokenService;
+
     private MockMvc mockMvc;
 
     @Autowired
@@ -49,6 +57,7 @@ class LogQueryControllerIntegrationTest {
     @BeforeEach
     void cleanLogEvents() {
         jdbcTemplate.update("DELETE FROM log_event");
+        mockMvc = JwtTestSupport.withAdminToken(webApplicationContext, jwtTokenService);
     }
 
     @Test

@@ -1,13 +1,17 @@
 package br.com.lumenet.auth;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -55,6 +59,65 @@ public class JwtTokenService {
         return signingInput + "." + encode(sign(signingInput, key));
     }
 
+    public Optional<TokenIdentity> verifyToken(String token) {
+        if (token == null || token.length() > 8192) {
+            return Optional.empty();
+        }
+
+        String[] parts = token.split("\\.", -1);
+        byte[] key = jwtSecret.getBytes(StandardCharsets.UTF_8);
+        if (parts.length != 3 || key.length < 32) {
+            return Optional.empty();
+        }
+
+        byte[] providedSignature;
+        try {
+            providedSignature = Base64.getUrlDecoder().decode(parts[2]);
+        } catch (IllegalArgumentException exception) {
+            return Optional.empty();
+        }
+
+        String signingInput = parts[0] + "." + parts[1];
+        if (!MessageDigest.isEqual(sign(signingInput, key), providedSignature)) {
+            return Optional.empty();
+        }
+
+        JsonNode header;
+        JsonNode claims;
+        try {
+            header = objectMapper.readTree(Base64.getUrlDecoder().decode(parts[0]));
+            claims = objectMapper.readTree(Base64.getUrlDecoder().decode(parts[1]));
+        } catch (IllegalArgumentException | IOException exception) {
+            return Optional.empty();
+        }
+
+        if (header == null || !header.isObject()
+                || !header.path("alg").isTextual()
+                || !"HS256".equals(header.path("alg").textValue())
+                || !header.path("typ").isTextual()
+                || !"JWT".equals(header.path("typ").textValue())
+                || claims == null || !claims.isObject()) {
+            return Optional.empty();
+        }
+
+        JsonNode subject = claims.path("sub");
+        JsonNode roleClaim = claims.path("role");
+        JsonNode expiration = claims.path("exp");
+        if (!subject.isTextual() || subject.textValue().isBlank()
+                || !roleClaim.isTextual()
+                || !expiration.isIntegralNumber() || !expiration.canConvertToLong()
+                || expiration.longValue() <= Instant.now().getEpochSecond()) {
+            return Optional.empty();
+        }
+
+        try {
+            AppUserRole role = AppUserRole.valueOf(roleClaim.textValue());
+            return Optional.of(new TokenIdentity(subject.textValue(), role));
+        } catch (IllegalArgumentException exception) {
+            return Optional.empty();
+        }
+    }
+
     private byte[] writeClaims(Map<String, Object> claims) {
         try {
             return objectMapper.writeValueAsBytes(claims);
@@ -75,5 +138,8 @@ public class JwtTokenService {
 
     private String encode(byte[] value) {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(value);
+    }
+
+    public record TokenIdentity(String username, AppUserRole role) {
     }
 }

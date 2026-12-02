@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import br.com.lumenet.auth.JwtTestSupport;
+import br.com.lumenet.auth.JwtTokenService;
 import br.com.lumenet.device.CheckType;
 import br.com.lumenet.device.Device;
 import br.com.lumenet.device.DeviceRepository;
@@ -23,6 +25,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.context.WebApplicationContext;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -48,6 +51,11 @@ class IncidentControllerIntegrationTest {
     }
 
     @Autowired
+    private WebApplicationContext webApplicationContext;
+
+    @Autowired
+    private JwtTokenService jwtTokenService;
+
     private MockMvc mockMvc;
 
     @Autowired
@@ -68,6 +76,7 @@ class IncidentControllerIntegrationTest {
         jdbcTemplate.update("DELETE FROM incident");
         jdbcTemplate.update("DELETE FROM check_result");
         jdbcTemplate.update("DELETE FROM device");
+        mockMvc = JwtTestSupport.withAdminToken(webApplicationContext, jwtTokenService);
     }
 
     @Test
