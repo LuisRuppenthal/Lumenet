@@ -1,5 +1,8 @@
 package br.com.lumenet.device;
 
+import java.util.Objects;
+import java.util.UUID;
+
 import br.com.lumenet.auth.AppUserRole;
 import br.com.lumenet.auth.JwtTestSupport;
 import br.com.lumenet.auth.JwtTokenService;
@@ -9,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.lang.NonNull;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -17,8 +21,6 @@ import org.springframework.web.context.WebApplicationContext;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-
-import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -33,6 +35,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Testcontainers(disabledWithoutDocker = true)
 class DeviceControllerIntegrationTest {
 
+    @NonNull
+    private static final MediaType JSON_MEDIA_TYPE =
+            Objects.requireNonNull(MediaType.APPLICATION_JSON);
+
     @Container
     static PostgreSQLContainer<?> postgres =
             new PostgreSQLContainer<>("postgres:17-alpine");
@@ -45,6 +51,7 @@ class DeviceControllerIntegrationTest {
     }
 
     @Autowired
+    @NonNull
     private WebApplicationContext webApplicationContext;
 
     @Autowired
@@ -67,7 +74,7 @@ class DeviceControllerIntegrationTest {
     @Test
     void createsDeviceAndReturnsCreated() throws Exception {
         mockMvc.perform(post("/api/devices")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(JSON_MEDIA_TYPE)
                         .content(validDeviceJson("Core router")))
                 .andExpect(status().isCreated())
                 .andExpect(header().exists("Location"))
@@ -79,12 +86,12 @@ class DeviceControllerIntegrationTest {
     @Test
     void rejectsDuplicateNameWithConflict() throws Exception {
         mockMvc.perform(post("/api/devices")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(JSON_MEDIA_TYPE)
                         .content(validDeviceJson("Core router")))
                 .andExpect(status().isCreated());
 
         mockMvc.perform(post("/api/devices")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(JSON_MEDIA_TYPE)
                         .content(validDeviceJson("Core router")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Conflito"));
@@ -98,7 +105,7 @@ class DeviceControllerIntegrationTest {
 
         JwtTestSupport.withRoleToken(webApplicationContext, jwtTokenService, AppUserRole.READER)
                 .perform(post("/api/devices")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(JSON_MEDIA_TYPE)
                         .content(validDeviceJson("Reader device")))
                 .andExpect(status().isForbidden());
     }
@@ -106,7 +113,7 @@ class DeviceControllerIntegrationTest {
     @Test
     void getsUpdatesAndDeactivatesDevice() throws Exception {
         mockMvc.perform(post("/api/devices")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(JSON_MEDIA_TYPE)
                         .content(validDeviceJson("Core router")))
                 .andExpect(status().isCreated());
         UUID id = deviceRepository.findAll().getFirst().getId();
@@ -116,7 +123,7 @@ class DeviceControllerIntegrationTest {
                 .andExpect(jsonPath("$.name").value("Core router"));
 
         mockMvc.perform(put("/api/devices/{id}", id)
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(JSON_MEDIA_TYPE)
                         .content(validDeviceJson("Updated router")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Updated router"));
@@ -136,7 +143,7 @@ class DeviceControllerIntegrationTest {
                 .andExpect(jsonPath("$.title").value("Não encontrado"));
 
         mockMvc.perform(put("/api/devices/{id}", UUID.randomUUID())
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(JSON_MEDIA_TYPE)
                         .content(validDeviceJson("Unknown")))
                 .andExpect(status().isNotFound());
 
@@ -147,11 +154,11 @@ class DeviceControllerIntegrationTest {
     @Test
     void listsDevicesWithPaginationOrderedByName() throws Exception {
         mockMvc.perform(post("/api/devices")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(JSON_MEDIA_TYPE)
                         .content(validDeviceJson("Zulu router")))
                 .andExpect(status().isCreated());
         mockMvc.perform(post("/api/devices")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(JSON_MEDIA_TYPE)
                         .content(validDeviceJson("Alpha router")))
                 .andExpect(status().isCreated());
 
@@ -170,8 +177,8 @@ class DeviceControllerIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
-    private static String validDeviceJson(String name) {
-        return """
+    private static @NonNull String validDeviceJson(String name) {
+        return Objects.requireNonNull("""
                 {
                   "name": "%s",
                   "host": "192.0.2.10",
@@ -183,6 +190,6 @@ class DeviceControllerIntegrationTest {
                   "intervalSeconds": 10,
                   "timeoutMs": 1000
                 }
-                """.formatted(name);
+                """.formatted(name));
     }
 }

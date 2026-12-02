@@ -7,6 +7,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -71,7 +72,7 @@ public class DeviceService {
     }
 
     @Transactional(readOnly = true)
-    public Device get(UUID id) {
+    public Device get(@NonNull UUID id) {
         return deviceRepository.findById(id)
                 .orElseThrow(() -> new DeviceNotFoundException(id));
     }
@@ -96,7 +97,7 @@ public class DeviceService {
     }
 
     @Transactional
-    public Device update(UUID id, DeviceCreateRequest request) {
+    public Device update(@NonNull UUID id, DeviceCreateRequest request) {
         Device device = get(id);
         if (request == null) {
             throw new DeviceValidationException(
@@ -126,7 +127,7 @@ public class DeviceService {
     }
 
     @Transactional
-    public void deactivate(UUID id) {
+    public void deactivate(@NonNull UUID id) {
         Device device = get(id);
         device.deactivate();
         deviceRepository.save(device);

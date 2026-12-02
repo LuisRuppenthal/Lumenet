@@ -3,6 +3,7 @@ package br.com.lumenet.check;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 import br.com.lumenet.auth.JwtTestSupport;
@@ -17,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.lang.NonNull;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -46,6 +48,7 @@ class CheckHistoryControllerIntegrationTest {
     }
 
     @Autowired
+    @NonNull
     private WebApplicationContext webApplicationContext;
 
     @Autowired
@@ -75,12 +78,12 @@ class CheckHistoryControllerIntegrationTest {
             throws Exception {
         Device device = createDevice("History device");
         Instant base = Instant.parse("2026-01-01T00:00:00Z");
-        checkResultRepository.saveAllAndFlush(List.of(
+        checkResultRepository.saveAllAndFlush(Objects.requireNonNull(List.of(
                 new CheckResult(device, base, true, 10, null),
                 new CheckResult(device, base.plusSeconds(60), false, 20, "timeout"),
                 new CheckResult(device, base.plusSeconds(120), true, 30, null),
                 new CheckResult(device, base.plusSeconds(180), true, 40, null)
-        ));
+        )));
 
         mockMvc.perform(get("/api/devices/{deviceId}/checks", device.getId())
                         .param("from", base.plusSeconds(60).toString())

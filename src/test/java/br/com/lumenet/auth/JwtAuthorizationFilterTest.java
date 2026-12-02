@@ -1,5 +1,7 @@
 package br.com.lumenet.auth;
 
+import java.util.Objects;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.BeforeEach;
@@ -82,7 +84,7 @@ class JwtAuthorizationFilterTest {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod(method);
         request.setRequestURI(path);
-        request.setServletPath(path);
+        request.setServletPath(Objects.requireNonNull(path));
         if (token != null) {
             request.addHeader("Authorization", "Bearer " + token);
         }

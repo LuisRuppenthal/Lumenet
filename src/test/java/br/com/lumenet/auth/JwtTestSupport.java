@@ -2,6 +2,7 @@ package br.com.lumenet.auth;
 
 import jakarta.servlet.Filter;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.lang.NonNull;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
@@ -14,14 +15,14 @@ public final class JwtTestSupport {
     }
 
     public static MockMvc withAdminToken(
-            WebApplicationContext context,
+            @NonNull WebApplicationContext context,
             JwtTokenService jwtTokenService
     ) {
         return withRoleToken(context, jwtTokenService, AppUserRole.ADMIN);
     }
 
     public static MockMvc withRoleToken(
-            WebApplicationContext context,
+            @NonNull WebApplicationContext context,
             JwtTokenService jwtTokenService,
             AppUserRole role
     ) {
@@ -33,13 +34,13 @@ public final class JwtTestSupport {
                 .build();
     }
 
-    public static MockMvc withoutToken(WebApplicationContext context) {
+    public static MockMvc withoutToken(@NonNull WebApplicationContext context) {
         return MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(authorizationFilter(context))
                 .build();
     }
 
-    private static Filter authorizationFilter(WebApplicationContext context) {
+    private static Filter authorizationFilter(@NonNull WebApplicationContext context) {
         Object registrationBean = context.getBean("jwtAuthorizationFilter");
         if (registrationBean instanceof FilterRegistrationBean<?> registration
                 && registration.getFilter() instanceof Filter filter) {

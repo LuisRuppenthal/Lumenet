@@ -8,6 +8,7 @@ import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
@@ -35,7 +36,11 @@ class JwtTokenServiceTest {
                 Map.of("alg", "HS256", "typ", "JWT"),
                 objectMapper.readValue(decode(parts[0]), Map.class)
         );
-        Map<String, Object> claims = objectMapper.readValue(decode(parts[1]), Map.class);
+        Map<String, Object> claims = objectMapper.readValue(
+                decode(parts[1]),
+                new TypeReference<>() {
+                }
+        );
         assertEquals("reader", claims.get("sub"));
         assertEquals("READER", claims.get("role"));
         assertEquals(

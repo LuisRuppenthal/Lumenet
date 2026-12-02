@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -43,7 +44,7 @@ class CheckSchedulerTest {
 
     @AfterEach
     void tearDown() {
-        schedulers.forEach(CheckScheduler::shutdown);
+        schedulers.forEach(scheduler -> scheduler.shutdown());
         executor.shutdownNow();
     }
 
@@ -52,8 +53,10 @@ class CheckSchedulerTest {
         Device slow = device("slow", 10);
         Device fast = device("fast", 10);
         when(repository.findAll()).thenReturn(List.of(slow, fast));
-        when(repository.findById(slow.getId())).thenReturn(Optional.of(slow));
-        when(repository.findById(fast.getId())).thenReturn(Optional.of(fast));
+        when(repository.findById(Objects.requireNonNull(slow.getId())))
+                .thenReturn(Optional.of(slow));
+        when(repository.findById(Objects.requireNonNull(fast.getId())))
+                .thenReturn(Optional.of(fast));
 
         CountDownLatch slowStarted = new CountDownLatch(1);
         CountDownLatch releaseSlow = new CountDownLatch(1);
@@ -92,7 +95,8 @@ class CheckSchedulerTest {
     void minimumIntervalIsMeasuredBetweenStarts() throws Exception {
         Device device = device("device", 10);
         when(repository.findAll()).thenReturn(List.of(device));
-        when(repository.findById(device.getId())).thenReturn(Optional.of(device));
+        when(repository.findById(Objects.requireNonNull(device.getId())))
+                .thenReturn(Optional.of(device));
         CountDownLatch firstChecked = new CountDownLatch(1);
         CountDownLatch secondChecked = new CountDownLatch(1);
         AtomicInteger checks = new AtomicInteger();
@@ -135,7 +139,8 @@ class CheckSchedulerTest {
     void sameDeviceIsNotStartedSimultaneously() throws Exception {
         Device device = device("device", 10);
         when(repository.findAll()).thenReturn(List.of(device));
-        when(repository.findById(device.getId())).thenReturn(Optional.of(device));
+        when(repository.findById(Objects.requireNonNull(device.getId())))
+                .thenReturn(Optional.of(device));
 
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -156,11 +161,13 @@ class CheckSchedulerTest {
                 org.mockito.Mockito.times(1)).check(device);
     }
 
+    @SuppressWarnings("null")
     @Test
     void successfulCheckIsPersistedWithLatencyAndNoError() throws Exception {
         Device device = device("successful", 10);
         when(repository.findAll()).thenReturn(List.of(device));
-        when(repository.findById(device.getId())).thenReturn(Optional.of(device));
+        when(repository.findById(Objects.requireNonNull(device.getId())))
+                .thenReturn(Optional.of(device));
         CountDownLatch saved = new CountDownLatch(1);
         when(tcpChecker.check(device)).thenReturn(TcpCheckOutcome.successful(37));
         org.mockito.Mockito.doAnswer(invocation -> {
@@ -191,14 +198,16 @@ class CheckSchedulerTest {
         assertEquals(37, result.getLatencyMs());
         assertNull(result.getErrorMessage());
         org.mockito.Mockito.verify(incidentService)
-                .processCheckOutcome(device.getId(), true);
+                .processCheckOutcome(Objects.requireNonNull(device.getId()), true);
     }
 
+    @SuppressWarnings("null")
     @Test
     void failedCheckIsPersistedWithLatencyAndErrorReason() throws Exception {
         Device device = device("failed", 10);
         when(repository.findAll()).thenReturn(List.of(device));
-        when(repository.findById(device.getId())).thenReturn(Optional.of(device));
+        when(repository.findById(Objects.requireNonNull(device.getId())))
+                .thenReturn(Optional.of(device));
         CountDownLatch saved = new CountDownLatch(1);
         when(tcpChecker.check(device))
                 .thenReturn(TcpCheckOutcome.failed(125, "Tempo limite excedido"));
@@ -229,7 +238,7 @@ class CheckSchedulerTest {
         assertEquals(125, result.getLatencyMs());
         assertEquals("Tempo limite excedido", result.getErrorMessage());
         org.mockito.Mockito.verify(incidentService)
-                .processCheckOutcome(device.getId(), false);
+                .processCheckOutcome(Objects.requireNonNull(device.getId()), false);
     }
 
     private CheckScheduler schedulerAt(Instant instant) {

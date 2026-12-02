@@ -12,6 +12,7 @@ import br.com.lumenet.query.QueryValidationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,7 +34,12 @@ public class IncidentLogQueryService {
     }
 
     @Transactional(readOnly = true)
-    public PagedLogEventResponse list(UUID incidentId, int window, int page, int size) {
+    public PagedLogEventResponse list(
+            @NonNull UUID incidentId,
+            int window,
+            int page,
+            int size
+    ) {
         if (window < 1 || window > MAX_WINDOW_MINUTES) {
             throw new QueryValidationException(
                     "A janela deve estar entre 1 e " + MAX_WINDOW_MINUTES + " minutos"

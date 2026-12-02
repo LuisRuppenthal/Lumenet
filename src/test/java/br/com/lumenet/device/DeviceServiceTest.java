@@ -1,6 +1,7 @@
 package br.com.lumenet.device;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -31,6 +32,7 @@ class DeviceServiceTest {
     @Mock
     private IncidentService incidentService;
 
+    @SuppressWarnings("null")
     @Test
     void createsValidDeviceAndReturnsPersistedDevice() {
         try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
@@ -62,6 +64,7 @@ class DeviceServiceTest {
         }
     }
 
+    @SuppressWarnings("null")
     @Test
     void rejectsDuplicateNameBeforeSaving() {
         when(deviceRepository.existsByName("Core router")).thenReturn(true);
@@ -81,9 +84,10 @@ class DeviceServiceTest {
         }
     }
 
+    @SuppressWarnings("null")
     @Test
     void updatesDeviceAndResetsConsecutiveFailuresWhenOperationalSettingsChange() {
-        UUID id = UUID.randomUUID();
+        UUID id = Objects.requireNonNull(UUID.randomUUID());
         Device persisted = validDevice();
         try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
             DeviceValidator validator = new DeviceValidator(
@@ -119,7 +123,7 @@ class DeviceServiceTest {
 
     @Test
     void deactivatesDeviceWithoutDeletingIt() {
-        UUID id = UUID.randomUUID();
+        UUID id = Objects.requireNonNull(UUID.randomUUID());
         Device device = validDevice();
         try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
             DeviceValidator validator = new DeviceValidator(
@@ -129,7 +133,7 @@ class DeviceServiceTest {
             DeviceService service = new DeviceService(
                     deviceRepository, validator, incidentService);
             when(deviceRepository.findById(id)).thenReturn(Optional.of(device));
-            when(deviceRepository.save(device)).thenReturn(device);
+            when(deviceRepository.save(Objects.requireNonNull(device))).thenReturn(device);
 
             service.deactivate(id);
 
@@ -142,7 +146,7 @@ class DeviceServiceTest {
 
     @Test
     void rejectsUnknownDevice() {
-        UUID id = UUID.randomUUID();
+        UUID id = Objects.requireNonNull(UUID.randomUUID());
         try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
             DeviceValidator validator = new DeviceValidator(
                     factory.getValidator(),

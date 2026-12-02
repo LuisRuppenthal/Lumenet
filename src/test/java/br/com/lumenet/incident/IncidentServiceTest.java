@@ -58,6 +58,7 @@ class IncidentServiceTest {
         );
     }
 
+    @SuppressWarnings("null")
     @Test
     void opensAnIncidentOnlyAfterThreeConsecutiveFailures() {
         when(incidentRepository.findFirstByDevice_IdAndStatusOrderByOpenedAtUtcDesc(
@@ -111,6 +112,7 @@ class IncidentServiceTest {
         assertEquals(NOW, incident.getClosedAtUtc());
     }
 
+    @SuppressWarnings("null")
     @Test
     void leavesNoIncidentWhenDeviceHasFewerThanThreeFailures() {
         incidentService.processCheckOutcome(DEVICE_ID, false);

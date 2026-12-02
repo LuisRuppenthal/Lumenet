@@ -16,6 +16,7 @@ import br.com.lumenet.device.DeviceRepository;
 import br.com.lumenet.incident.IncidentService;
 import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.NonNull;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -100,7 +101,7 @@ public class CheckScheduler {
         executor.submit(() -> execute(deviceId));
     }
 
-    private void execute(UUID deviceId) {
+    private void execute(@NonNull UUID deviceId) {
         try {
             Device current = deviceRepository.findById(deviceId).orElse(null);
             if (current == null || !current.isEnabled()) {
@@ -112,7 +113,7 @@ public class CheckScheduler {
                     : tcpChecker.check(current);
 
             if (!deviceRepository.findById(deviceId)
-                    .map(Device::isEnabled)
+                    .map(device -> device.isEnabled())
                     .orElse(false)) {
                 return;
             }

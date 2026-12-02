@@ -1,6 +1,7 @@
 package br.com.lumenet.check;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
 import br.com.lumenet.device.DeviceRepository;
@@ -32,7 +33,7 @@ class CheckHistoryServiceTest {
         assertThrows(
                 QueryValidationException.class,
                 () -> service.list(
-                        UUID.randomUUID(),
+                        Objects.requireNonNull(UUID.randomUUID()),
                         Instant.parse("2026-01-01T00:00:00Z"),
                         Instant.parse("2026-01-02T00:00:00Z"),
                         0,
@@ -52,7 +53,7 @@ class CheckHistoryServiceTest {
         assertThrows(
                 QueryValidationException.class,
                 () -> service.list(
-                        UUID.randomUUID(),
+                        Objects.requireNonNull(UUID.randomUUID()),
                         Instant.parse("2026-01-02T00:00:00Z"),
                         Instant.parse("2026-01-01T00:00:00Z"),
                         0,

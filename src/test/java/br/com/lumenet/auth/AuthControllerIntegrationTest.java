@@ -1,5 +1,6 @@
 package br.com.lumenet.auth;
 
+import java.util.Objects;
 import java.util.Optional;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -7,6 +8,7 @@ import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.lang.NonNull;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -19,6 +21,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class AuthControllerIntegrationTest {
+
+    @NonNull
+    private static final MediaType JSON_MEDIA_TYPE =
+            Objects.requireNonNull(MediaType.APPLICATION_JSON);
 
     private static final String TEST_SECRET =
             "test-secret-with-at-least-32-bytes-long";
@@ -50,14 +56,16 @@ class AuthControllerIntegrationTest {
     @Test
     void loginWithCorrectCredentialsReturnsSignedToken() throws Exception {
         mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(JSON_MEDIA_TYPE)
                         .content("""
                                 {"username":"admin","password":"admin-secret"}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").isString())
-                .andExpect(jsonPath("$.accessToken").value(Matchers.matchesPattern(
-                        "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$"
+                .andExpect(jsonPath("$.accessToken").value(Objects.requireNonNull(
+                        Matchers.matchesPattern(
+                                "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$"
+                        )
                 )))
                 .andExpect(jsonPath("$.expiresInSeconds").value(900));
     }
@@ -65,7 +73,7 @@ class AuthControllerIntegrationTest {
     @Test
     void loginWithIncorrectCredentialsReturnsUnauthorized() throws Exception {
         mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(JSON_MEDIA_TYPE)
                         .content("""
                                 {"username":"admin","password":"wrong"}
                                 """))

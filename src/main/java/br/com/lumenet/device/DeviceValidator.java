@@ -37,7 +37,7 @@ public class DeviceValidator {
                         .split(",")
         );
         boolean allowLoopback = Arrays.stream(environment.getActiveProfiles())
-                .map(String::toLowerCase)
+                .map(profile -> profile.toLowerCase())
                 .anyMatch(profile -> profile.equals("dev") || profile.equals("development"));
         this.allowedTargetPolicy = new AllowedTargetPolicy(allowedCidrs, allowLoopback);
     }

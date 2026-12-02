@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 import br.com.lumenet.auth.JwtTestSupport;
@@ -22,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.lang.NonNull;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -51,6 +53,7 @@ class IncidentControllerIntegrationTest {
     }
 
     @Autowired
+    @NonNull
     private WebApplicationContext webApplicationContext;
 
     @Autowired
@@ -137,12 +140,12 @@ class IncidentControllerIntegrationTest {
         Incident incident = new Incident(device, openedAt);
         incident.close(openedAt.plusSeconds(5 * 60));
         incidentRepository.saveAndFlush(incident);
-        logEventRepository.saveAllAndFlush(List.of(
+        logEventRepository.saveAllAndFlush(Objects.requireNonNull(List.of(
                 log(openedAt.minusSeconds(10 * 60)),
                 log(openedAt.plusSeconds(15 * 60)),
                 log(openedAt.minusSeconds(10 * 60 + 1)),
                 log(openedAt.plusSeconds(15 * 60 + 1))
-        ));
+        )));
 
         mockMvc.perform(get("/api/incidents/{id}/logs", incident.getId())
                         .param("window", "10")
@@ -172,7 +175,7 @@ class IncidentControllerIntegrationTest {
         Incident incident = incidentRepository.saveAndFlush(
                 new Incident(device, now.minusSeconds(60))
         );
-        logEventRepository.saveAndFlush(log(now));
+        logEventRepository.saveAndFlush(Objects.requireNonNull(log(now)));
 
         mockMvc.perform(get("/api/incidents/{id}/logs", incident.getId())
                         .param("window", "10"))

@@ -18,6 +18,7 @@ class LogIngestionServiceTest {
     private final LogService service =
             new LogService(new LogLineParser(), repository);
 
+    @SuppressWarnings("null")
     @Test
     void acceptsValidLinesAndReturnsInvalidLinesWithTheirNumbersAndReasons() {
         byte[] body = """

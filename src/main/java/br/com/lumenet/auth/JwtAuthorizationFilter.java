@@ -2,6 +2,7 @@ package br.com.lumenet.auth;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Objects;
 import java.util.Optional;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -87,11 +88,16 @@ public class JwtAuthorizationFilter implements Filter {
             HttpStatus status,
             String detail
     ) throws IOException {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
-        problem.setTitle(status == HttpStatus.UNAUTHORIZED ? "Não autorizado" : "Acesso negado");
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+                Objects.requireNonNull(status),
+                detail
+        );
+        problemDetail.setTitle(status == HttpStatus.UNAUTHORIZED
+                ? "Não autorizado"
+                : "Acesso negado");
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        objectMapper.writeValue(response.getOutputStream(), problem);
+        objectMapper.writeValue(response.getOutputStream(), problemDetail);
     }
 }

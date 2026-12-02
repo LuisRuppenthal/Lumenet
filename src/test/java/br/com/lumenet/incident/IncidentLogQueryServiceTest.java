@@ -2,12 +2,14 @@ package br.com.lumenet.incident;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
 import br.com.lumenet.device.CheckType;
 import br.com.lumenet.device.Device;
 import br.com.lumenet.device.DeviceType;
+import br.com.lumenet.log.LogEvent;
 import br.com.lumenet.log.LogEventRepository;
 import br.com.lumenet.query.QueryValidationException;
 import org.junit.jupiter.api.Test;
@@ -36,7 +38,9 @@ class IncidentLogQueryServiceTest {
     void queriesInclusiveIncidentWindowInReverseChronologicalPages() {
         Instant openedAt = Instant.parse("2026-01-01T12:00:00Z");
         Instant closedAt = openedAt.plusSeconds(5 * 60);
-        UUID incidentId = UUID.fromString("6a7d2c93-f7e7-49bf-8f4c-a940dbe2c26c");
+        UUID incidentId = Objects.requireNonNull(
+                UUID.fromString("6a7d2c93-f7e7-49bf-8f4c-a940dbe2c26c")
+        );
         Incident incident = new Incident(
                 new Device(
                         "Router",
@@ -64,7 +68,7 @@ class IncidentLogQueryServiceTest {
                                 Sort.Order.desc("id")
                         )
                 )
-        )).thenReturn(new PageImpl<>(List.of()));
+        )).thenReturn(new PageImpl<>(Objects.requireNonNull(List.<LogEvent>of())));
 
         IncidentLogQueryService service = new IncidentLogQueryService(
                 incidentRepository,
@@ -97,7 +101,12 @@ class IncidentLogQueryServiceTest {
 
         assertThrows(
                 QueryValidationException.class,
-                () -> service.list(null, 61, 0, 100)
+                () -> service.list(
+                        Objects.requireNonNull(UUID.randomUUID()),
+                        61,
+                        0,
+                        100
+                )
         );
         verifyNoInteractions(incidentRepository, logEventRepository);
     }

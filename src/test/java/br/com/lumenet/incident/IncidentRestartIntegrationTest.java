@@ -1,5 +1,6 @@
 package br.com.lumenet.incident;
 
+import java.util.Objects;
 import java.util.UUID;
 
 import br.com.lumenet.LumenetApplication;
@@ -45,7 +46,7 @@ class IncidentRestartIntegrationTest {
                     10,
                     1000
             ));
-            deviceId = device.getId();
+            deviceId = Objects.requireNonNull(device.getId());
 
             incidentService.processCheckOutcome(deviceId, false);
             incidentService.processCheckOutcome(deviceId, false);

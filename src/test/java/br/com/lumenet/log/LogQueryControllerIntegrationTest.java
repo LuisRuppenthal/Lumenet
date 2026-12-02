@@ -3,6 +3,7 @@ package br.com.lumenet.log;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import br.com.lumenet.auth.JwtTestSupport;
 import br.com.lumenet.auth.JwtTokenService;
@@ -12,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.lang.NonNull;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -41,6 +43,7 @@ class LogQueryControllerIntegrationTest {
     }
 
     @Autowired
+    @NonNull
     private WebApplicationContext webApplicationContext;
 
     @Autowired
@@ -63,14 +66,14 @@ class LogQueryControllerIntegrationTest {
     @Test
     void filtersBySourceActionDestinationPortAndInclusivePeriod() throws Exception {
         Instant from = Instant.parse("2026-01-01T12:00:00Z");
-        logEventRepository.saveAllAndFlush(List.of(
+        logEventRepository.saveAllAndFlush(Objects.requireNonNull(List.of(
                 log("router-a", LogAction.DENY, 443, from),
                 log("router-a", LogAction.ALLOW, 443, from.plusSeconds(1)),
                 log("router-a", LogAction.DENY, 80, from.plusSeconds(2)),
                 log("router-b", LogAction.DENY, 443, from.plusSeconds(2)),
                 log("router-a", LogAction.DENY, 443, from.plusSeconds(3)),
                 log("router-a", LogAction.DENY, 443, from.plusSeconds(4))
-        ));
+        )));
 
         mockMvc.perform(get("/api/logs")
                         .param("sourceHost", "router-a")

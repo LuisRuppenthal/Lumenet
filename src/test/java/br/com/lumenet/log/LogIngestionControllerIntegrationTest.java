@@ -1,5 +1,7 @@
 package br.com.lumenet.log;
 
+import java.util.Objects;
+
 import br.com.lumenet.auth.AppUserRole;
 import br.com.lumenet.auth.JwtTestSupport;
 import br.com.lumenet.auth.JwtTokenService;
@@ -9,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.lang.NonNull;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -27,6 +30,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Testcontainers(disabledWithoutDocker = true)
 class LogIngestionControllerIntegrationTest {
 
+    @NonNull
+    private static final MediaType JSON_MEDIA_TYPE =
+            Objects.requireNonNull(MediaType.APPLICATION_JSON);
+
     @Container
     static PostgreSQLContainer<?> postgres =
             new PostgreSQLContainer<>("postgres:17-alpine");
@@ -39,6 +46,7 @@ class LogIngestionControllerIntegrationTest {
     }
 
     @Autowired
+    @NonNull
     private WebApplicationContext webApplicationContext;
 
     @Autowired
@@ -58,7 +66,7 @@ class LogIngestionControllerIntegrationTest {
     @Test
     void acceptsValidLinesRejectsInvalidOnesAndPersistsAcceptedEvents() throws Exception {
         mockMvc.perform(post("/api/logs")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(JSON_MEDIA_TYPE)
                         .content("""
                                 {"lines":[
                                   {"timestamp":"2026-01-01T12:00:00Z","source_device":"router-1","action":"DENY","source_address":"192.0.2.1","destination_address":"198.51.100.1","destination_port":443,"protocol":"TCP"},
@@ -86,7 +94,7 @@ class LogIngestionControllerIntegrationTest {
         String body = "{\"lines\":[" + (line + ",").repeat(500) + line + "]}";
 
         mockMvc.perform(post("/api/logs")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(JSON_MEDIA_TYPE)
                         .content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail")
@@ -97,7 +105,7 @@ class LogIngestionControllerIntegrationTest {
     void requiresAdministratorRoleToIngestLogs() throws Exception {
         JwtTestSupport.withRoleToken(webApplicationContext, jwtTokenService, AppUserRole.READER)
                 .perform(post("/api/logs")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(JSON_MEDIA_TYPE)
                         .content("{\"lines\":[]}"))
                 .andExpect(status().isForbidden());
     }
@@ -109,7 +117,7 @@ class LogIngestionControllerIntegrationTest {
                 + "\"}";
 
         mockMvc.perform(post("/api/logs")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(JSON_MEDIA_TYPE)
                         .content(body))
                 .andExpect(status().isPayloadTooLarge())
                 .andExpect(jsonPath("$.detail").value("O lote de logs excede 256 KB"));

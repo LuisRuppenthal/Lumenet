@@ -1,17 +1,19 @@
 package br.com.lumenet.device;
 
 import java.net.URI;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.lang.NonNull;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -27,12 +29,12 @@ public class DeviceController {
     @PostMapping
     public ResponseEntity<DeviceResponse> create(@RequestBody DeviceCreateRequest request) {
         Device device = deviceService.create(request);
-        URI location = URI.create("/api/devices/" + device.getId());
+        URI location = Objects.requireNonNull(URI.create("/api/devices/" + device.getId()));
         return ResponseEntity.created(location).body(DeviceResponse.from(device));
     }
 
     @GetMapping("/{id}")
-    public DeviceResponse get(@PathVariable UUID id) {
+    public DeviceResponse get(@PathVariable @NonNull UUID id) {
         return DeviceResponse.from(deviceService.get(id));
     }
 
@@ -46,14 +48,14 @@ public class DeviceController {
 
     @PutMapping("/{id}")
     public DeviceResponse update(
-            @PathVariable UUID id,
+            @PathVariable @NonNull UUID id,
             @RequestBody DeviceCreateRequest request
     ) {
         return DeviceResponse.from(deviceService.update(id, request));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deactivate(@PathVariable UUID id) {
+    public ResponseEntity<Void> deactivate(@PathVariable @NonNull UUID id) {
         deviceService.deactivate(id);
         return ResponseEntity.noContent().build();
     }
