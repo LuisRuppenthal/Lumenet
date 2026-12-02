@@ -106,6 +106,7 @@ class CheckSchedulerTest {
         });
 
         MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
+        ExecutorService schedulerExecutor = Executors.newSingleThreadExecutor();
         CheckScheduler scheduler = new CheckScheduler(
                 repository,
                 tcpChecker,
@@ -113,12 +114,13 @@ class CheckSchedulerTest {
                 checkResultRepository,
                 incidentService,
                 clock,
-                executor
+                schedulerExecutor
         );
         schedulers.add(scheduler);
 
         scheduler.runScheduledChecks();
         assertTrue(firstChecked.await(1, TimeUnit.SECONDS));
+        schedulerExecutor.submit(() -> { }).get(1, TimeUnit.SECONDS);
         clock.advance(Duration.ofSeconds(9));
         scheduler.runScheduledChecks();
         clock.advance(Duration.ofSeconds(1));
