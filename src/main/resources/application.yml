@@ -16,5 +16,13 @@ server:
   port: ${SERVER_PORT:8080}
 
 lumenet:
+  auth:
+    users:
+      - username: ${LUMENET_ADMIN_USERNAME:}
+        password: ${LUMENET_ADMIN_PASSWORD:}
+        role: ADMIN
+      - username: ${LUMENET_READER_USERNAME:}
+        password: ${LUMENET_READER_PASSWORD:}
+        role: READER
   targets:
     allowed-cidrs: ${LUMENET_ALLOWED_TARGET_CIDRS:0.0.0.0/0,::/0}
