@@ -1,7 +1,6 @@
 package br.com.lumenet.device;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,7 +10,6 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -24,22 +22,10 @@ public class DeviceValidator {
         this(validator, new AllowedTargetPolicy());
     }
 
+    @Autowired
     public DeviceValidator(Validator validator, AllowedTargetPolicy allowedTargetPolicy) {
         this.validator = validator;
         this.allowedTargetPolicy = allowedTargetPolicy;
-    }
-
-    @Autowired
-    public DeviceValidator(Validator validator, Environment environment) {
-        this.validator = validator;
-        List<String> allowedCidrs = List.of(
-                environment.getProperty("lumenet.targets.allowed-cidrs", "0.0.0.0/0,::/0")
-                        .split(",")
-        );
-        boolean allowLoopback = Arrays.stream(environment.getActiveProfiles())
-                .map(profile -> profile.toLowerCase())
-                .anyMatch(profile -> profile.equals("dev") || profile.equals("development"));
-        this.allowedTargetPolicy = new AllowedTargetPolicy(allowedCidrs, allowLoopback);
     }
 
     public DeviceValidationResult validate(Device device) {

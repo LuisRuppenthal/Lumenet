@@ -56,13 +56,9 @@ class JwtTokenServiceTest {
 
     @Test
     void rejectsMissingOrShortSigningSecret() {
-        JwtTokenService tokenService = new JwtTokenService(objectMapper, "short");
-
         assertThrows(
                 IllegalStateException.class,
-                () -> tokenService.issueToken(
-                        new AppUser("reader", "bcrypt-hash", AppUserRole.READER)
-                )
+                () -> new JwtTokenService(objectMapper, "short")
         );
     }
 

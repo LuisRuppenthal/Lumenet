@@ -22,7 +22,7 @@ public final class AllowedTargetPolicy {
     private final boolean allowLoopback;
 
     public AllowedTargetPolicy() {
-        this(List.of("0.0.0.0/0", "::/0"), false);
+        this(List.of(), false);
     }
 
     public AllowedTargetPolicy(List<String> allowedCidrs, boolean allowLoopback) {
@@ -39,45 +39,75 @@ public final class AllowedTargetPolicy {
     }
 
     public boolean isAllowed(String host) {
-        return rejectionReason(host) == null;
+        return resolveTarget(host).isAllowed();
     }
 
     public String rejectionReason(String host) {
+        return resolveTarget(host).rejectionReason();
+    }
+
+    public TargetResolution resolveTarget(String host) {
         if (host == null || host.trim().isEmpty()) {
-            return "O endereço não pode estar vazio";
+            return new TargetResolution(List.of(), "O endereço não pode estar vazio");
         }
 
         String normalizedHost = host.trim();
         if (BLOCKED_METADATA_HOSTS.contains(normalizedHost.toLowerCase(Locale.ROOT))) {
-            return "Endereços de metadados de nuvem não são permitidos";
+            return new TargetResolution(
+                    List.of(),
+                    "Endereços de metadados de nuvem não são permitidos"
+            );
         }
 
         InetAddress[] addresses;
         try {
             addresses = InetAddress.getAllByName(normalizedHost);
         } catch (UnknownHostException exception) {
-            return "O endereço não pôde ser resolvido";
+            return new TargetResolution(List.of(), "O endereço não pôde ser resolvido");
         }
 
         if (addresses.length == 0) {
-            return "O endereço não pôde ser resolvido";
+            return new TargetResolution(List.of(), "O endereço não pôde ser resolvido");
         }
 
         for (InetAddress address : addresses) {
             if (isLinkLocal(address)) {
-                return "Endereços link-local não são permitidos";
+                return new TargetResolution(
+                        List.of(),
+                        "Endereços link-local não são permitidos"
+                );
             }
             if (isCloudMetadataAddress(address)) {
-                return "Endereços de metadados de nuvem não são permitidos";
+                return new TargetResolution(
+                        List.of(),
+                        "Endereços de metadados de nuvem não são permitidos"
+                );
             }
             if (isLoopback(address) && !allowLoopback) {
-                return "O endereço loopback só é permitido no perfil de desenvolvimento";
+                return new TargetResolution(
+                        List.of(),
+                        "O endereço loopback só é permitido no perfil de desenvolvimento"
+                );
             }
             if (!isInAllowedCidrs(address)) {
-                return "O endereço não está na lista de CIDRs permitidos";
+                return new TargetResolution(
+                        List.of(),
+                        "O endereço não está na lista de CIDRs permitidos"
+                );
             }
         }
-        return null;
+        return new TargetResolution(Arrays.asList(addresses), null);
+    }
+
+    public record TargetResolution(List<InetAddress> addresses, String rejectionReason) {
+
+        public TargetResolution {
+            addresses = List.copyOf(addresses);
+        }
+
+        public boolean isAllowed() {
+            return rejectionReason == null;
+        }
     }
 
     private boolean isInAllowedCidrs(InetAddress address) {

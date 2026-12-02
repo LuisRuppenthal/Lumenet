@@ -1,12 +1,14 @@
 package br.com.lumenet.check;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.net.http.HttpTimeoutException;
-import java.time.Duration;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
+import java.nio.charset.StandardCharsets;
 
 import br.com.lumenet.device.AllowedTargetPolicy;
 import br.com.lumenet.device.Device;
@@ -16,15 +18,9 @@ import org.springframework.stereotype.Component;
 public class HttpChecker implements Checker {
 
     private final AllowedTargetPolicy allowedTargetPolicy;
-    private final HttpClient httpClient;
-
-    public HttpChecker() {
-        this(new AllowedTargetPolicy());
-    }
 
     public HttpChecker(AllowedTargetPolicy allowedTargetPolicy) {
         this.allowedTargetPolicy = allowedTargetPolicy;
-        this.httpClient = null;
     }
 
     @Override
@@ -52,9 +48,9 @@ public class HttpChecker implements Checker {
             return TcpCheckOutcome.failed(0, "O endereço não pode estar vazio");
         }
 
-        String rejectionReason = allowedTargetPolicy.rejectionReason(host);
-        if (rejectionReason != null) {
-            return TcpCheckOutcome.failed(0, rejectionReason);
+        AllowedTargetPolicy.TargetResolution target = allowedTargetPolicy.resolveTarget(host);
+        if (!target.isAllowed()) {
+            return TcpCheckOutcome.failed(0, target.rejectionReason());
         }
 
         if (httpPath == null || httpPath.isBlank() || !httpPath.startsWith("/")) {
@@ -75,25 +71,11 @@ public class HttpChecker implements Checker {
 
         long startedAt = System.nanoTime();
         try {
-            HttpClient client = httpClient == null
-                    ? HttpClient.newBuilder()
-                            .followRedirects(HttpClient.Redirect.NEVER)
-                            .connectTimeout(Duration.ofMillis(timeoutMs))
-                            .build()
-                    : httpClient;
-
-            HttpRequest request = HttpRequest.newBuilder(
-                            URI.create("http://" + uriHost(host) + ":" + port + httpPath))
-                    .timeout(Duration.ofMillis(timeoutMs))
-                    .GET()
-                    .build();
-
-            HttpResponse<Void> response = client.send(
-                    request,
-                    HttpResponse.BodyHandlers.discarding()
-            );
+            URI requestUri = URI.create("http://" + uriHost(host) + ":" + port + httpPath);
+            String requestTarget = requestTarget(requestUri);
+            InetAddress address = target.addresses().get(0);
+            int receivedStatus = requestStatus(address, host, port, requestTarget, timeoutMs);
             long latencyMs = elapsedMillis(startedAt);
-            int receivedStatus = response.statusCode();
 
             if (receivedStatus == expectedStatus) {
                 return TcpCheckOutcome.successful(latencyMs);
@@ -111,11 +93,8 @@ public class HttpChecker implements Checker {
                     "Status HTTP recebido " + receivedStatus
                             + ", esperado " + expectedStatus
             );
-        } catch (HttpTimeoutException exception) {
+        } catch (SocketTimeoutException exception) {
             return TcpCheckOutcome.failed(elapsedMillis(startedAt), "Tempo limite excedido");
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            return TcpCheckOutcome.failed(elapsedMillis(startedAt), "Verificação HTTP interrompida");
         } catch (IOException | IllegalArgumentException exception) {
             return TcpCheckOutcome.failed(
                     elapsedMillis(startedAt),
@@ -133,5 +112,75 @@ public class HttpChecker implements Checker {
             return "[" + host + "]";
         }
         return host;
+    }
+
+    private String requestTarget(URI requestUri) {
+        String path = requestUri.getRawPath();
+        if (path == null || path.isEmpty()) {
+            path = "/";
+        }
+        return requestUri.getRawQuery() == null
+                ? path
+                : path + "?" + requestUri.getRawQuery();
+    }
+
+    private int requestStatus(
+            InetAddress address,
+            String host,
+            int port,
+            String requestTarget,
+            int timeoutMs
+    ) throws IOException {
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(address, port), timeoutMs);
+            socket.setSoTimeout(timeoutMs);
+
+            OutputStream output = socket.getOutputStream();
+            String hostHeader = uriHost(host) + ":" + port;
+            String request = "GET " + requestTarget + " HTTP/1.1\r\n"
+                    + "Host: " + hostHeader + "\r\n"
+                    + "Connection: close\r\n\r\n";
+            output.write(request.getBytes(StandardCharsets.US_ASCII));
+            output.flush();
+            return readStatusCode(socket.getInputStream());
+        }
+    }
+
+    private int readStatusCode(InputStream input) throws IOException {
+        String statusLine = readLine(input);
+        if (statusLine == null) {
+            throw new IOException("Resposta HTTP vazia");
+        }
+        String[] parts = statusLine.split(" ", 3);
+        if (parts.length < 2
+                || !(parts[0].equals("HTTP/1.0") || parts[0].equals("HTTP/1.1"))) {
+            throw new IOException("Resposta HTTP inválida");
+        }
+        try {
+            int status = Integer.parseInt(parts[1]);
+            if (status < 100 || status > 599) {
+                throw new IOException("Resposta HTTP inválida");
+            }
+            return status;
+        } catch (NumberFormatException exception) {
+            throw new IOException("Resposta HTTP inválida", exception);
+        }
+    }
+
+    private String readLine(InputStream input) throws IOException {
+        StringBuilder line = new StringBuilder();
+        int value;
+        while ((value = input.read()) != -1) {
+            if (value == '\n') {
+                return line.toString();
+            }
+            if (value != '\r') {
+                if (line.length() >= 1024) {
+                    throw new IOException("Linha de status HTTP muito longa");
+                }
+                line.append((char) value);
+            }
+        }
+        return line.length() == 0 ? null : line.toString();
     }
 }

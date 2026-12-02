@@ -1,3 +1,5 @@
 lumenet:
   auth:
     jwt-secret: test-secret-with-at-least-32-bytes-long
+  targets:
+    allowed-cidrs: 0.0.0.0/0,::/0

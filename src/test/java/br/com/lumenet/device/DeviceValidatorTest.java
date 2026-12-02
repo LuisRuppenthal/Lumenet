@@ -25,7 +25,13 @@ class DeviceValidatorTest {
     void setUp() {
         validatorFactory = Validation.buildDefaultValidatorFactory();
         jakartaValidator = validatorFactory.getValidator();
-        validator = new DeviceValidator(jakartaValidator);
+        validator = new DeviceValidator(
+                jakartaValidator,
+                new AllowedTargetPolicy(
+                        List.of("192.0.2.0/24", "203.0.113.0/24"),
+                        false
+                )
+        );
     }
 
     @AfterEach
@@ -166,5 +172,10 @@ class DeviceValidatorTest {
         );
 
         assertTrue(developmentValidator.isValid(device));
+    }
+
+    @Test
+    void defaultTargetPolicyDeniesTargetsUntilCidrsAreConfigured() {
+        assertFalse(new AllowedTargetPolicy().isAllowed("192.0.2.10"));
     }
 }

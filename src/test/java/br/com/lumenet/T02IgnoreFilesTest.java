@@ -5,7 +5,6 @@ import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class T02IgnoreFilesTest {
@@ -44,11 +43,11 @@ class T02IgnoreFilesTest {
         String env = Files.readString(envExample);
         assertTrue(env.contains("DB_URL="));
         assertTrue(env.contains("DB_USERNAME="));
-        assertTrue(env.contains("DB_PASSWORD=change-me"));
-        assertTrue(env.contains("JWT_SECRET=change-me"));
-        assertTrue(env.contains("ADMIN_USERNAME=admin"));
-        assertTrue(env.contains("ADMIN_PASSWORD=change-me"));
-        assertFalse(env.lines().anyMatch(line -> line.trim().startsWith("JWT_SECRET=")
-                && line.substring(line.indexOf('=') + 1).trim().length() < 32));
+        assertTrue(env.contains("POSTGRES_PASSWORD="));
+        assertTrue(env.contains("JWT_SECRET="));
+        assertTrue(env.contains("LUMENET_ADMIN_USERNAME=admin"));
+        assertTrue(env.contains("LUMENET_ADMIN_PASSWORD="));
+        assertTrue(env.contains("LUMENET_READER_USERNAME=reader"));
+        assertTrue(env.contains("LUMENET_READER_PASSWORD="));
     }
 }

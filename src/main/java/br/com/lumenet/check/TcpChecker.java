@@ -7,6 +7,7 @@ import java.net.SocketTimeoutException;
 
 import br.com.lumenet.device.AllowedTargetPolicy;
 import br.com.lumenet.device.Device;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -20,10 +21,7 @@ public class TcpChecker implements Checker {
     private final AllowedTargetPolicy allowedTargetPolicy;
     private final SocketFactory socketFactory;
 
-    public TcpChecker() {
-        this(new AllowedTargetPolicy());
-    }
-
+    @Autowired
     public TcpChecker(AllowedTargetPolicy allowedTargetPolicy) {
         this(allowedTargetPolicy, Socket::new);
     }
@@ -45,14 +43,14 @@ public class TcpChecker implements Checker {
         if (host == null || host.isBlank()) {
             return TcpCheckOutcome.failed(0, "O endereço não pode estar vazio");
         }
-        String rejectionReason = allowedTargetPolicy.rejectionReason(host);
-        if (rejectionReason != null) {
-            return TcpCheckOutcome.failed(0, rejectionReason);
+        AllowedTargetPolicy.TargetResolution target = allowedTargetPolicy.resolveTarget(host);
+        if (!target.isAllowed()) {
+            return TcpCheckOutcome.failed(0, target.rejectionReason());
         }
 
         long startedAt = System.nanoTime();
         try (Socket socket = socketFactory.create()) {
-            socket.connect(new InetSocketAddress(host, port), timeoutMs);
+            socket.connect(new InetSocketAddress(target.addresses().get(0), port), timeoutMs);
             long latencyMs = elapsedMillis(startedAt);
             return TcpCheckOutcome.successful(latencyMs);
         } catch (SocketTimeoutException exception) {

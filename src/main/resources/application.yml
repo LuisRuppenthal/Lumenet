@@ -26,4 +26,4 @@ lumenet:
         password: ${LUMENET_READER_PASSWORD:}
         role: READER
   targets:
-    allowed-cidrs: ${LUMENET_ALLOWED_TARGET_CIDRS:0.0.0.0/0,::/0}
+    allowed-cidrs: ${LUMENET_ALLOWED_TARGET_CIDRS:}

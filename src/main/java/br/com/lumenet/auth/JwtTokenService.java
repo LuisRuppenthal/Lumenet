@@ -34,17 +34,17 @@ public class JwtTokenService {
             ObjectMapper objectMapper,
             @Value("${lumenet.auth.jwt-secret:}") String jwtSecret
     ) {
+        if (jwtSecret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException(
+                    "JWT_SECRET deve conter pelo menos 32 bytes para assinar tokens"
+            );
+        }
         this.objectMapper = objectMapper;
         this.jwtSecret = jwtSecret;
     }
 
     public String issueToken(AppUser user) {
         byte[] key = jwtSecret.getBytes(StandardCharsets.UTF_8);
-        if (key.length < 32) {
-            throw new IllegalStateException(
-                    "JWT_SECRET deve conter pelo menos 32 bytes para assinar tokens"
-            );
-        }
 
         Instant issuedAt = Instant.now();
         Map<String, Object> claims = new LinkedHashMap<>();
