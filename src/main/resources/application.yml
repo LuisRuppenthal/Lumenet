@@ -17,6 +17,7 @@ server:
 
 lumenet:
   auth:
+    jwt-secret: ${JWT_SECRET}
     users:
       - username: ${LUMENET_ADMIN_USERNAME:}
         password: ${LUMENET_ADMIN_PASSWORD:}

@@ -1,0 +1,75 @@
+package br.com.lumenet.auth;
+
+import java.util.Optional;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.hamcrest.Matchers;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+class AuthControllerIntegrationTest {
+
+    private static final String TEST_SECRET =
+            "test-secret-with-at-least-32-bytes-long";
+
+    private final AppUserRepository appUserRepository = mock(AppUserRepository.class);
+    private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+    private MockMvc mockMvc;
+
+    @BeforeEach
+    void setUp() {
+        JwtTokenService jwtTokenService = new JwtTokenService(
+                new ObjectMapper(),
+                TEST_SECRET
+        );
+        AuthService authService = new AuthService(
+                appUserRepository,
+                passwordEncoder,
+                jwtTokenService
+        );
+        mockMvc = MockMvcBuilders
+                .standaloneSetup(new AuthController(authService))
+                .build();
+
+        when(appUserRepository.findByUsername("admin")).thenReturn(Optional.of(
+                new AppUser("admin", passwordEncoder.encode("admin-secret"), AppUserRole.ADMIN)
+        ));
+    }
+
+    @Test
+    void loginWithCorrectCredentialsReturnsSignedToken() throws Exception {
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username":"admin","password":"admin-secret"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isString())
+                .andExpect(jsonPath("$.accessToken").value(Matchers.matchesPattern(
+                        "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$"
+                )))
+                .andExpect(jsonPath("$.expiresInSeconds").value(900));
+    }
+
+    @Test
+    void loginWithIncorrectCredentialsReturnsUnauthorized() throws Exception {
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username":"admin","password":"wrong"}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail").value("Usuário ou senha inválidos"));
+    }
+}
