@@ -169,7 +169,11 @@ class CheckSchedulerTest {
         when(repository.findById(Objects.requireNonNull(device.getId())))
                 .thenReturn(Optional.of(device));
         CountDownLatch saved = new CountDownLatch(1);
-        when(tcpChecker.check(device)).thenReturn(TcpCheckOutcome.successful(37));
+        MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
+        when(tcpChecker.check(device)).thenAnswer(invocation -> {
+            clock.advance(Duration.ofSeconds(30));
+            return TcpCheckOutcome.successful(37);
+        });
         org.mockito.Mockito.doAnswer(invocation -> {
             saved.countDown();
             return invocation.getArgument(0);
@@ -181,7 +185,7 @@ class CheckSchedulerTest {
                 httpChecker,
                 checkResultRepository,
                 incidentService,
-                Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
+                clock,
                 executor
         );
         schedulers.add(scheduler);
@@ -194,6 +198,7 @@ class CheckSchedulerTest {
         org.mockito.Mockito.verify(checkResultRepository).save(captor.capture());
         CheckResult result = captor.getValue();
         assertEquals(device.getId(), result.getDeviceId());
+        assertEquals(Instant.parse("2026-01-01T00:00:00Z"), result.getCheckedAtUtc());
         assertTrue(result.isSuccess());
         assertEquals(37, result.getLatencyMs());
         assertNull(result.getErrorMessage());

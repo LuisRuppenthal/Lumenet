@@ -98,10 +98,10 @@ public class CheckScheduler {
             lastStartedAt.put(deviceId, now);
         }
 
-        executor.submit(() -> execute(deviceId));
+        executor.submit(() -> execute(deviceId, now));
     }
 
-    private void execute(@NonNull UUID deviceId) {
+    private void execute(@NonNull UUID deviceId, Instant startedAt) {
         try {
             Device current = deviceRepository.findById(deviceId).orElse(null);
             if (current == null || !current.isEnabled()) {
@@ -118,16 +118,16 @@ public class CheckScheduler {
                 return;
             }
 
-            consumeOutcome(current, outcome);
+            consumeOutcome(current, outcome, startedAt);
         } finally {
             inFlight.remove(deviceId);
         }
     }
 
-    protected void consumeOutcome(Device device, TcpCheckOutcome outcome) {
+    protected void consumeOutcome(Device device, TcpCheckOutcome outcome, Instant startedAt) {
         checkResultRepository.save(new CheckResult(
                 device,
-                clock.instant(),
+                startedAt,
                 outcome.success(),
                 outcome.latencyMs(),
                 outcome.errorMessage()
