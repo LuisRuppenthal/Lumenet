@@ -8,6 +8,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -29,6 +30,8 @@ class AuthServiceTest {
     void setUp() {
         appUserRepository = mock(AppUserRepository.class);
         passwordEncoder = mock(PasswordEncoder.class);
+        when(passwordEncoder.encode("lumenet-dummy-password"))
+                .thenReturn("dummy-password-hash");
         jwtTokenService = mock(JwtTokenService.class);
         clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
         authService = new AuthService(
@@ -63,7 +66,13 @@ class AuthServiceTest {
                 () -> authService.login(new LoginRequest("unknown", "secret"))
         );
 
-        verifyNoInteractions(passwordEncoder, jwtTokenService);
+        ArgumentCaptor<String> passwordHash = ArgumentCaptor.forClass(String.class);
+        verify(passwordEncoder).matches(
+                org.mockito.ArgumentMatchers.eq("secret"),
+                passwordHash.capture()
+        );
+        assertEquals("dummy-password-hash", passwordHash.getValue());
+        verifyNoInteractions(jwtTokenService);
     }
 
     @Test

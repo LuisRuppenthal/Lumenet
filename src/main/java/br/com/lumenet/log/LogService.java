@@ -1,5 +1,7 @@
 package br.com.lumenet.log;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
@@ -22,6 +24,7 @@ public class LogService {
 
     private static final int MAX_BATCH_LINES = 500;
     private static final int MAX_BATCH_BYTES = 256 * 1024;
+    private static final String OVERSIZED_BATCH_MESSAGE = "O lote de logs excede 256 KB";
 
     private final ObjectMapper objectMapper = new ObjectMapper(
             JsonFactory.builder()
@@ -48,7 +51,7 @@ public class LogService {
         if (requestBody.length > MAX_BATCH_BYTES) {
             throw new LogIngestionException(
                     HttpStatus.PAYLOAD_TOO_LARGE,
-                    "O lote de logs excede 256 KB"
+                    OVERSIZED_BATCH_MESSAGE
             );
         }
 
@@ -74,6 +77,19 @@ public class LogService {
             logEventRepository.saveAll(accepted);
         }
         return new LogIngestionResponse(accepted.size(), List.copyOf(rejected));
+    }
+
+    public LogIngestionResponse ingest(InputStream requestBody, long contentLength)
+            throws IOException {
+        if (contentLength > MAX_BATCH_BYTES) {
+            throw payloadTooLarge();
+        }
+
+        byte[] boundedBody = requestBody.readNBytes(MAX_BATCH_BYTES + 1);
+        if (boundedBody.length > MAX_BATCH_BYTES) {
+            throw payloadTooLarge();
+        }
+        return ingest(boundedBody);
     }
 
     private JsonNode readLines(byte[] requestBody) {
@@ -103,5 +119,12 @@ public class LogService {
 
     private LogIngestionException badRequest(String message) {
         return new LogIngestionException(HttpStatus.BAD_REQUEST, message);
+    }
+
+    private LogIngestionException payloadTooLarge() {
+        return new LogIngestionException(
+                HttpStatus.PAYLOAD_TOO_LARGE,
+                OVERSIZED_BATCH_MESSAGE
+        );
     }
 }

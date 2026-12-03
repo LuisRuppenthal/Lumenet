@@ -133,6 +133,14 @@ class DeviceValidatorTest {
     }
 
     @Test
+    void rejectsAwsIpv6MetadataAddressEvenWhenAllIpv6TargetsAreConfigured() {
+        AllowedTargetPolicy policy =
+                new AllowedTargetPolicy(List.of("::/0"), false);
+
+        assertFalse(policy.isAllowed("fd00:ec2::254"));
+    }
+
+    @Test
     void rejectsLoopbackOutsideDevelopmentProfile() {
         Device device = new Device(
                 "Loopback",

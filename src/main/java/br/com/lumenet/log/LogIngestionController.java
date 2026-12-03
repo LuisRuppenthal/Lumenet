@@ -1,9 +1,12 @@
 package br.com.lumenet.log;
 
+import java.io.IOException;
+
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.lang.NonNull;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -18,7 +21,12 @@ public class LogIngestionController {
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<LogIngestionResponse> ingest(@RequestBody byte[] requestBody) {
-        return ResponseEntity.ok(logService.ingest(requestBody));
+    public ResponseEntity<LogIngestionResponse> ingest(
+            @NonNull HttpServletRequest request
+    ) throws IOException {
+        return ResponseEntity.ok(logService.ingest(
+                request.getInputStream(),
+                request.getContentLengthLong()
+        ));
     }
 }

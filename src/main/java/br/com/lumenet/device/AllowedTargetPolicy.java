@@ -17,6 +17,10 @@ public final class AllowedTargetPolicy {
             "metadata.google",
             "metadata.azure.internal"
     );
+    private static final byte[] AWS_IPV6_METADATA_ADDRESS = {
+            (byte) 0xfd, 0x00, 0x0e, (byte) 0xc2,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 0x54
+    };
 
     private final List<Cidr> allowedCidrs;
     private final boolean allowLoopback;
@@ -149,6 +153,8 @@ public final class AllowedTargetPolicy {
             if (first == 192 && second == 0 && third == 0 && fourth == 192) {
                 return true;
             }
+        } else if (address instanceof Inet6Address) {
+            return Arrays.equals(address.getAddress(), AWS_IPV6_METADATA_ADDRESS);
         }
         return false;
     }

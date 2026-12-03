@@ -27,8 +27,8 @@
 | T-23 | Login e emissão do token | RF-11, RN-12, D-07 | T-22 | Credencial correta retorna token com expiração de até 15 minutos; errada retorna 401 |
 | T-24 | Proteger rotas por token e perfil | RF-12, RN-13 | T-23, T-08, T-15, T-20, T-21 | Sem token retorna 401; leitor alterando ou enviando logs retorna 403 |
 | T-25 | Limite de tentativas de login | RN-14, D-11 | T-23 | Teste: a sexta tentativa em 15 minutos retorna 429 |
-| T-26 | Corrigir 5 falhas da lista OWASP, cada uma com teste | Constituição (Segurança), RN-02, RN-08, RN-13 | T-24, T-25 | Cada falha tem teste que falhava antes da correção e passa depois |
-| T-27 | Documentar as 5 falhas no README | Constituição (Segurança) | T-26 | README traz, para cada falha, o que era, como reproduzir, o teste e a correção |
+| T-26 | Corrigir 5 falhas listadas em security-findings.md, cada uma com teste | security-findings.md (SF-01 a SF-05), RN-02, RN-08, RN-13 | T-24, T-25 | Cada achado tem teste que reproduz a falha e falha antes da correção e passa depois; achado cujo teste já passa é registrado como não reproduzido e trocado por um da reserva (SF-06, SF-07) |
+| T-27 | Documentar as 5 falhas no README | security-findings.md, Constituição (Segurança) | T-26 | README traz, para cada achado SF confirmado, o que era, como reproduzir, o teste e a correção |
 | T-28 | Métrica: disponibilidade por dispositivo | RF-13, RF-13a, RF-13b, RF-13e, D-09 | T-12, T-24 | Teste com período conhecido confere o percentual bem-sucedido sobre todas as verificações iniciadas e devolve disponibilidade nula para dispositivo sem verificações no período |
 | T-29 | Métrica: cinco dispositivos mais instáveis | RF-13, RF-13a, RF-13c | T-13, T-24 | Teste com período conhecido confere a contagem de incidentes pela abertura no período, a ordem, o limite de cinco dispositivos e o desempate pelo nome |
 | T-30 | Métrica: incidentes com logs de negação ao redor | RF-13, RF-13a, RF-13d, RN-10, RN-15 | T-21, T-24 | Teste com período conhecido confere a contagem somente de DENY e DROP na janela inclusiva de cada incidente |

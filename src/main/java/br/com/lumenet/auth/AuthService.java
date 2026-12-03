@@ -19,6 +19,7 @@ public class AuthService {
 
     private final AppUserRepository appUserRepository;
     private final PasswordEncoder passwordEncoder;
+    private final String dummyPasswordHash;
     private final JwtTokenService jwtTokenService;
     private final Clock clock;
     private final ConcurrentHashMap<String, LoginAttemptState> loginAttempts =
@@ -41,6 +42,7 @@ public class AuthService {
     ) {
         this.appUserRepository = appUserRepository;
         this.passwordEncoder = passwordEncoder;
+        this.dummyPasswordHash = passwordEncoder.encode("lumenet-dummy-password");
         this.jwtTokenService = jwtTokenService;
         this.clock = clock;
     }
@@ -67,19 +69,17 @@ public class AuthService {
                 state.failedAttempts.removeFirst();
             }
 
-            AppUser user;
-            try {
-                user = appUserRepository.findByUsername(username)
-                        .orElseThrow(InvalidCredentialsException::new);
-                if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
-                    throw new InvalidCredentialsException();
-                }
-            } catch (InvalidCredentialsException exception) {
+            AppUser user = appUserRepository.findByUsername(username).orElse(null);
+            String passwordHash = user == null
+                    ? dummyPasswordHash
+                    : user.getPasswordHash();
+            boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
+            if (user == null || !passwordMatches) {
                 state.failedAttempts.addLast(now);
                 if (state.failedAttempts.size() >= MAX_FAILED_ATTEMPTS) {
                     state.blockedUntil = now.plus(ATTEMPT_WINDOW);
                 }
-                throw exception;
+                throw new InvalidCredentialsException();
             }
 
             state.failedAttempts.clear();

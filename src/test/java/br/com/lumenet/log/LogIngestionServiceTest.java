@@ -1,6 +1,8 @@
 package br.com.lumenet.log;
 
 import java.nio.charset.StandardCharsets;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -77,6 +79,22 @@ class LogIngestionServiceTest {
     }
 
     @Test
+    void readsAtMostOneByteBeyondTheBatchLimitForUnknownContentLength() {
+        CountingInputStream body = new CountingInputStream(
+                new byte[256 * 1024 + 100]
+        );
+
+        LogIngestionException exception = assertThrows(
+                LogIngestionException.class,
+                () -> service.ingest(body, -1)
+        );
+
+        assertEquals(HttpStatus.PAYLOAD_TOO_LARGE, exception.getStatus());
+        assertEquals(256 * 1024 + 1, body.bytesRead());
+        verifyNoInteractions(repository);
+    }
+
+    @Test
     void rejectsMalformedBatchJson() {
         LogIngestionException exception = assertThrows(
                 LogIngestionException.class,
@@ -91,5 +109,37 @@ class LogIngestionServiceTest {
         return """
                 {"timestamp":"2026-01-01T12:00:00Z","source_device":"router-1","action":"DENY","source_address":"192.0.2.1","destination_address":"198.51.100.1","destination_port":443,"protocol":"TCP"}
                 """.strip();
+    }
+
+    private static final class CountingInputStream extends InputStream {
+
+        private final ByteArrayInputStream delegate;
+        private int bytesRead;
+
+        private CountingInputStream(byte[] content) {
+            delegate = new ByteArrayInputStream(content);
+        }
+
+        @Override
+        public int read() {
+            int value = delegate.read();
+            if (value != -1) {
+                bytesRead++;
+            }
+            return value;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) {
+            int count = delegate.read(buffer, offset, length);
+            if (count > 0) {
+                bytesRead += count;
+            }
+            return count;
+        }
+
+        private int bytesRead() {
+            return bytesRead;
+        }
     }
 }
