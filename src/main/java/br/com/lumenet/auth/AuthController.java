@@ -35,4 +35,17 @@ public class AuthController {
         problem.setTitle("Não autorizado");
         return problem;
     }
+
+    @ExceptionHandler(LoginRateLimitExceededException.class)
+    @ResponseStatus(HttpStatus.TOO_MANY_REQUESTS)
+    public ProblemDetail handleLoginRateLimitExceeded(
+            LoginRateLimitExceededException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.TOO_MANY_REQUESTS,
+                exception.getMessage()
+        );
+        problem.setTitle("Muitas tentativas de login");
+        return problem;
+    }
 }

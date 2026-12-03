@@ -80,4 +80,26 @@ class AuthControllerIntegrationTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.detail").value("Usuário ou senha inválidos"));
     }
+
+    @Test
+    void sixthIncorrectLoginAttemptReturnsTooManyRequests() throws Exception {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            mockMvc.perform(post("/api/auth/login")
+                            .contentType(JSON_MEDIA_TYPE)
+                            .content("""
+                                    {"username":"admin","password":"wrong"}
+                                    """))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(JSON_MEDIA_TYPE)
+                        .content("""
+                                {"username":"admin","password":"wrong"}
+                                """))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.detail").value(
+                        "Muitas tentativas de login. Tente novamente em 15 minutos"
+                ));
+    }
 }
