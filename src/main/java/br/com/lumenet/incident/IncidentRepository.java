@@ -36,4 +36,37 @@ public interface IncidentRepository extends JpaRepository<Incident, UUID> {
             @Param("to") Instant to,
             Pageable pageable
     );
+
+    @Query(
+            value = """
+                    SELECT i.id AS "incidentId",
+                           d.id AS "deviceId",
+                           d.name AS "deviceName",
+                           i.opened_at_utc AS "openedAtUtc",
+                           COUNT(l.id) AS "denialCount"
+                    FROM incident i
+                    JOIN device d ON d.id = i.device_id
+                    LEFT JOIN log_event l
+                        ON l.event_time_utc >= i.opened_at_utc - INTERVAL '5 minutes'
+                        AND l.event_time_utc <= COALESCE(i.closed_at_utc, CURRENT_TIMESTAMP)
+                            + INTERVAL '5 minutes'
+                        AND l.action IN ('DENY', 'DROP')
+                    WHERE i.opened_at_utc >= :from
+                        AND i.opened_at_utc <= :to
+                    GROUP BY i.id, d.id, d.name, i.opened_at_utc
+                    ORDER BY i.opened_at_utc DESC, i.id DESC
+                    """,
+            countQuery = """
+                    SELECT COUNT(*)
+                    FROM incident i
+                    WHERE i.opened_at_utc >= :from
+                        AND i.opened_at_utc <= :to
+                    """,
+            nativeQuery = true
+    )
+    Page<IncidentDenialStatistics> findIncidentDenialsBetween(
+            @Param("from") Instant from,
+            @Param("to") Instant to,
+            Pageable pageable
+    );
 }
