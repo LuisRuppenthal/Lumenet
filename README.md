@@ -1,65 +1,82 @@
 # Lumenet
 
-API para monitoramento de dispositivos de rede e correlação de incidentes com
-logs. O sistema verifica a disponibilidade de roteadores, switches, servidores
-e sites, registra falhas e reúne os eventos de rede próximos a cada incidente
-para ajudar a investigar o que aconteceu.
+Lumenet é uma API Spring Boot para monitoramento de dispositivos de rede e
+correlação de incidentes com logs. Ela verifica disponibilidade por TCP ou
+HTTP, abre incidentes após falhas consecutivas e mantém uma interface web para
+consulta de dispositivos, incidentes e métricas.
 
----
+[![CI](https://github.com/LuisRuppenthal/Lumenet/actions/workflows/ci.yml/badge.svg)](https://github.com/LuisRuppenthal/Lumenet/actions/workflows/ci.yml)
+
+## Conteúdo
+
+- [Funcionalidades](#funcionalidades)
+- [Arquitetura](#arquitetura)
+- [Tecnologias](#tecnologias)
+- [Pré-requisitos](#pré-requisitos)
+- [Configuração](#configuração)
+- [Execução com Docker](#execução-com-docker)
+- [Execução local](#execução-local)
+- [Primeiro acesso](#primeiro-acesso)
+- [Interface web](#interface-web)
+- [API](#api)
+- [Testes](#testes)
+- [Segurança](#segurança)
 
 ## Funcionalidades
 
-- Cadastro, consulta, atualização e desativação de dispositivos
-- Verificações periódicas de disponibilidade por TCP ou HTTP, com registro de
-  resultado e latência
-- Abertura de incidentes após três falhas consecutivas e fechamento quando o
-  dispositivo volta a responder
-- Recebimento de logs em lote, com validação independente de cada linha
-- Consulta paginada de dispositivos, verificações, incidentes e logs
-- Consulta dos logs próximos a um incidente
-- Métricas de disponibilidade, dispositivos mais instáveis e negações próximas
-  a incidentes
-- Autenticação por token JWT e perfis **ADMIN** e **READER**
-- Lista de CIDRs permitidos para controlar os alvos que podem ser monitorados
+- Cadastro, consulta, atualização e desativação de dispositivos.
+- Verificações TCP e HTTP com intervalo, timeout e registro de latência.
+- Incidente aberto após três falhas consecutivas e fechado na primeira
+  recuperação ou desativação do dispositivo.
+- Ingestão em lote de até 500 linhas ou 256 KB, com rejeição individual de
+  registros inválidos.
+- Paginação de dispositivos, verificações, incidentes e logs.
+- Consulta dos logs registrados antes e depois da abertura de um incidente.
+- Métricas de disponibilidade, instabilidade e negações por incidente.
+- Autenticação JWT com perfis `ADMIN` e `READER`.
+- Política de rede que permite monitorar somente CIDRs explicitamente aprovados.
 
-O projeto também inclui uma interface web para consultar dispositivos,
-incidentes, logs próximos a incidentes e métricas.
+## Arquitetura
 
----
+O projeto segue uma separação `Controller -> Service -> Repository`, usa JPA
+para persistência e Flyway para versionar o banco:
+
+- `device`: cadastro e validação dos alvos monitorados.
+- `check`: execuções TCP/HTTP, histórico e agendamento paralelo.
+- `incident`: abertura e fechamento de incidentes.
+- `log`: ingestão, validação e consulta de eventos.
+- `dashboard`: disponibilidade e indicadores operacionais.
+- `auth`: usuários iniciais, login, BCrypt e autorização JWT.
+- `web`: interface estática e cabeçalhos HTTP de segurança.
 
 ## Tecnologias
 
-- Java 25
-- Spring Boot 3.5.7
-- Spring Data JPA / Hibernate
-- Spring Security Crypto e JWT
-- PostgreSQL 17
-- Flyway
-- Maven
-- Docker e Docker Compose
-- JUnit, Spring Boot Test e Testcontainers
-
----
+| Categoria | Tecnologias |
+|---|---|
+| Plataforma | Java 25, Spring Boot 3.5.7 |
+| Dados | PostgreSQL 17, Spring Data JPA, Hibernate, Flyway |
+| Segurança | Spring Security Crypto, BCrypt, JWT |
+| Interface | HTML, CSS e JavaScript |
+| Build | Maven |
+| Containers | Docker e Docker Compose |
+| Testes | JUnit, Spring Boot Test, Testcontainers, Node.js |
 
 ## Pré-requisitos
 
-- Docker com Docker Compose
-- Java 25 e Maven, para executar ou testar a aplicação fora do Docker
+- Docker com Docker Compose.
+- Java 25 e Maven para executar ou testar fora do Docker.
+- Node.js para executar os testes JavaScript da interface.
 
----
+## Configuração
 
-## Configuração obrigatória
-
-O projeto não versiona credenciais. Antes de iniciar com Docker, crie o arquivo
-`.env` a partir do exemplo:
+Crie o arquivo `.env` a partir do exemplo:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Edite `.env` e defina senhas fortes para o banco e para os usuários iniciais,
-além de uma chave JWT aleatória com pelo menos 32 bytes. Para gerar uma chave
-em PowerShell:
+Defina senha forte para o banco e para os usuários iniciais. Gere uma chave JWT
+com pelo menos 32 bytes no PowerShell:
 
 ```powershell
 $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
@@ -69,153 +86,63 @@ $rng.GetBytes($bytes)
 $rng.Dispose()
 ```
 
-Copie o valor gerado para `JWT_SECRET`. Não reutilize essa chave em ambientes
+Use o valor gerado em `JWT_SECRET`. Não reutilize esse segredo em ambientes
 compartilhados ou de produção.
-
-### Variáveis de ambiente
 
 | Variável | Descrição |
 |---|---|
-| `POSTGRES_PASSWORD` | Senha do usuário do PostgreSQL no Docker |
-| `JWT_SECRET` | Chave usada para assinar tokens; deve ter pelo menos 32 bytes |
-| `LUMENET_ADMIN_USERNAME` | Nome do usuário inicial com perfil ADMIN |
-| `LUMENET_ADMIN_PASSWORD` | Senha do usuário inicial com perfil ADMIN |
-| `LUMENET_READER_USERNAME` | Nome do usuário inicial com perfil READER |
-| `LUMENET_READER_PASSWORD` | Senha do usuário inicial com perfil READER |
-| `LUMENET_ALLOWED_TARGET_CIDRS` | CIDRs permitidos para os alvos monitorados, separados por vírgula |
-| `DB_URL` | URL JDBC do banco; padrão local: `jdbc:postgresql://localhost:5432/lumenet` |
+| `POSTGRES_PASSWORD` | Senha do usuário PostgreSQL no Docker |
+| `JWT_SECRET` | Chave usada para assinar JWTs; mínimo de 32 bytes |
+| `LUMENET_ADMIN_USERNAME` | Usuário inicial com perfil `ADMIN` |
+| `LUMENET_ADMIN_PASSWORD` | Senha do usuário `ADMIN` |
+| `LUMENET_READER_USERNAME` | Usuário inicial com perfil `READER` |
+| `LUMENET_READER_PASSWORD` | Senha do usuário `READER` |
+| `LUMENET_ALLOWED_TARGET_CIDRS` | CIDRs permitidos, separados por vírgula |
+| `DB_URL` | URL JDBC; padrão local: `jdbc:postgresql://localhost:5432/lumenet` |
 | `DB_USERNAME` | Usuário do banco; padrão local: `lumenet` |
-| `DB_PASSWORD` | Senha do banco ao executar a aplicação fora do Docker |
-| `SERVER_PORT` | Porta local da API; padrão: `8080` |
+| `DB_PASSWORD` | Senha do banco fora do Docker |
+| `SERVER_PORT` | Porta da aplicação; padrão: `8080` |
 
-Uma lista vazia em `LUMENET_ALLOWED_TARGET_CIDRS` não permite nenhum alvo.
-Configure apenas redes que você tem autorização para monitorar; endereços de
-metadados de nuvem e link-local são sempre recusados.
+Uma lista vazia em `LUMENET_ALLOWED_TARGET_CIDRS` não autoriza nenhum alvo.
+Configure somente redes cuja operação você tenha autorização para monitorar.
+Endereços de metadados de nuvem e link-local são recusados.
 
----
+## Execução com Docker
 
-## Como rodar com Docker
+Na raiz do projeto:
 
-Depois de preencher o `.env`, execute na raiz do projeto:
-
-```bash
+```powershell
 docker compose up -d --build
 ```
 
-A API ficará disponível em:
+Serviços disponíveis:
 
-- **API:** http://localhost:8080
-- **Interface web:** http://localhost:8080/
+- Interface e API: <http://localhost:8080/>
+- PostgreSQL: `localhost:5432`
 
-O Docker Compose inicia o PostgreSQL, aguarda o banco ficar saudável e então
-inicia a aplicação. O Flyway aplica as migrations automaticamente na
-inicialização. Para encerrar os containers:
+O Compose espera o PostgreSQL ficar saudável antes de iniciar a aplicação.
+O Flyway aplica as migrações automaticamente.
 
-```bash
+```powershell
+docker compose logs -f lumenet
 docker compose down
 ```
 
-Os dados do PostgreSQL ficam no volume `lumenet-postgres` e são mantidos ao
-encerrar os containers.
+Os dados ficam no volume `lumenet-postgres`. Para remover também o volume:
 
----
-
-## Primeiro acesso
-
-Os usuários iniciais são configurados pelas variáveis
-`LUMENET_ADMIN_USERNAME`, `LUMENET_ADMIN_PASSWORD`,
-`LUMENET_READER_USERNAME` e `LUMENET_READER_PASSWORD`.
-
-Faça login em `POST /api/auth/login` com o nome de usuário e a senha
-configurados. Use o token recebido no cabeçalho `Authorization: Bearer <token>`
-nas demais rotas da API. Os tokens expiram em 15 minutos.
-
-- **ADMIN:** pode cadastrar, alterar e desativar dispositivos, além de enviar
-  logs.
-- **READER:** pode consultar dispositivos, verificações, incidentes, logs e
-  métricas, sem alterar dados.
-
-## Interface web
-
-Abra http://localhost:8080/ e entre com um dos usuários iniciais configurados
-no `.env`. A tela de dispositivos mostra a última verificação das últimas 24
-horas; a tela de incidentes permite alternar entre abertos e fechados e
-carregar os logs ao redor de cada incidente; o painel apresenta as métricas
-para o período escolhido. Use **Atualizar** para buscar os dados novamente.
-
-O token fica somente em memória na página. Ao recarregá-la, faça login
-novamente. A imagem abaixo ilustra a tela com dados sintéticos:
-
-![Interface Lumenet com dados sintéticos](src/main/resources/static/images/interface-sintetica.svg)
-
-### Verificação manual dos achados da interface
-
-Os testes automatizados de SF-08 e SF-09 passaram e os achados ficaram
-registrados como **não reproduzidos**. O roteiro abaixo permite conferi-los
-manualmente em ambiente local isolado; os testes correspondentes são
-`render.security.test.mjs`, `api.test.mjs` e `StaticAssetsSecurityTest`.
-
-- **SF-08 — XSS na exibição de dados:** em um ambiente de teste com um alvo
-  autorizado, crie um dispositivo de nome literal
-  `<img src=x onerror=alert(1)>`. Gere um incidente de teste e envie um log
-  sintético cuja origem seja `<script>alert(1)</script>`. Abra Dispositivos e,
-  depois, Incidentes → **Ver logs** → **Carregar logs**. Os valores devem
-  aparecer como texto, sem executar código ou abrir diálogo; confira também a
-  CSP na resposta da página. Não use dados ou destinos reais.
-- **SF-09 — armazenamento inseguro do token:** faça login e confira as abas
-  Application/Storage e Network das ferramentas do navegador. O token não
-  deve aparecer em localStorage, sessionStorage, cookies ou URL; a chamada
-  autenticada o envia no cabeçalho Authorization. Recarregue a página: o
-  formulário de login deve reaparecer, sem dados autenticados até novo login.
-
----
-
-## API
-
-As rotas principais são:
-
-| Recurso | Rotas | Acesso |
-|---|---|---|
-| Autenticação | `POST /api/auth/login` | Público |
-| Dispositivos | `/api/devices` e `/api/devices/{id}` | Consulta: ADMIN e READER; alterações: ADMIN |
-| Histórico de verificações | `GET /api/devices/{deviceId}/checks` | ADMIN e READER |
-| Incidentes | `GET /api/incidents` e `/api/incidents/{id}/logs` | ADMIN e READER |
-| Logs | `POST /api/logs` para ingestão; `GET /api/logs` para consulta | Ingestão: ADMIN; consulta: ADMIN e READER |
-| Métricas | `GET /api/dashboard/uptime`, `/api/dashboard/unstable` e `/api/dashboard/incident-denials` | ADMIN e READER |
-
-Consultas paginadas usam `page` e `size`; o tamanho padrão é 100 e o máximo é
-1000 registros. A lista de incidentes também exige o parâmetro `status`. As
-três métricas recebem o período pelos parâmetros `from` e `to`.
-
-### Formato para envio de logs
-
-Envie para `POST /api/logs` um corpo UTF-8 com um objeto JSON por linha e o
-cabeçalho `Content-Type: application/json`. Cada linha deve conter os campos
-abaixo:
-
-```json
-{"timestamp":"2026-12-05T12:30:00Z","source_device":"firewall-01","action":"DENY","source_address":"192.168.1.10","destination_address":"203.0.113.20","destination_port":443,"protocol":"TCP"}
-{"timestamp":"2026-12-05T12:31:00Z","source_device":"switch-01","action":"ALLOW","source_address":"192.168.1.11","destination_address":"203.0.113.21","destination_port":80,"protocol":"TCP"}
+```powershell
+docker compose down -v
 ```
 
-`action` aceita `ALLOW`, `DENY` ou `DROP`; `protocol` aceita `TCP`, `UDP` ou
-`ICMP`. O timestamp deve incluir fuso horário, os endereços devem ser IPv4 ou
-IPv6 e a porta deve estar entre 1 e 65535. Um lote pode conter até 500 linhas
-e 256 KB; linhas inválidas são informadas individualmente.
+## Execução local
 
----
+Inicie apenas o PostgreSQL:
 
-## Como rodar em desenvolvimento local
-
-Configure o `.env` e inicie somente o banco:
-
-```bash
+```powershell
 docker compose up -d postgres
 ```
 
-O Maven não carrega o arquivo `.env` automaticamente. No PowerShell, defina as
-variáveis necessárias na sessão (usando os mesmos valores do `.env`) e inicie a
-aplicação:
+No PowerShell, carregue os valores necessários na sessão:
 
 ```powershell
 $env:DB_URL = "jdbc:postgresql://localhost:5432/lumenet"
@@ -227,39 +154,152 @@ $env:LUMENET_ADMIN_PASSWORD = "<senha forte do admin>"
 $env:LUMENET_READER_USERNAME = "reader"
 $env:LUMENET_READER_PASSWORD = "<senha forte do reader>"
 $env:LUMENET_ALLOWED_TARGET_CIDRS = "<CIDRs autorizados separados por vírgula>"
+
 mvn spring-boot:run
 ```
 
----
+O Maven não lê o `.env` automaticamente.
+
+## Primeiro acesso
+
+Faça login em `POST /api/auth/login`:
+
+```powershell
+$body = @{
+    username = "admin"
+    password = "<senha do admin>"
+} | ConvertTo-Json
+
+$response = Invoke-RestMethod `
+    -Uri "http://localhost:8080/api/auth/login" `
+    -Method Post `
+    -ContentType "application/json" `
+    -Body $body
+
+$token = $response.accessToken
+```
+
+Envie o token em cada rota protegida:
+
+```powershell
+$headers = @{ Authorization = "Bearer $token" }
+Invoke-RestMethod -Uri "http://localhost:8080/api/devices" -Headers $headers
+```
+
+Os tokens expiram em 15 minutos.
+
+- `ADMIN`: cadastra, altera e desativa dispositivos; envia logs.
+- `READER`: consulta dispositivos, verificações, incidentes, logs e métricas.
+
+## Interface web
+
+A interface pode ser aberta em <http://localhost:8080/>. Ela permite:
+
+- consultar e atualizar dispositivos;
+- listar incidentes abertos ou fechados;
+- carregar logs próximos à abertura e ao fechamento de um incidente;
+- selecionar um período e visualizar as métricas do painel.
+
+O token é mantido somente na memória da página. Ao recarregar, um novo login é
+necessário.
+
+![Interface Lumenet com dados sintéticos](src/main/resources/static/images/interface-sintetica.svg)
+
+## API
+
+| Recurso | Método e rota | Acesso |
+|---|---|---|
+| Login | `POST /api/auth/login` | Público |
+| Dispositivos | `GET, POST /api/devices` | `GET`: ambos; `POST`: `ADMIN` |
+| Dispositivo | `GET, PUT, DELETE /api/devices/{id}` | `GET`: ambos; `PUT/DELETE`: `ADMIN` |
+| Histórico | `GET /api/devices/{deviceId}/checks?from=&to=` | Ambos |
+| Incidentes | `GET /api/incidents?status=OPEN|CLOSED` | Ambos |
+| Logs do incidente | `GET /api/incidents/{id}/logs?window=5` | Ambos |
+| Ingestão de logs | `POST /api/logs` | `ADMIN` |
+| Consulta de logs | `GET /api/logs` | Ambos |
+| Disponibilidade | `GET /api/dashboard/uptime?from=&to=` | Ambos |
+| Instabilidade | `GET /api/dashboard/unstable?from=&to=` | Ambos |
+| Negações | `GET /api/dashboard/incident-denials?from=&to=` | Ambos |
+
+`from` e `to` são instantes ISO-8601, por exemplo
+`2026-12-05T12:00:00Z`. Consultas paginadas usam `page` e `size`; o padrão é
+`page=0&size=100` e o tamanho máximo é 1000.
+
+### Cadastro de dispositivo
+
+```json
+{
+  "name": "router-01",
+  "host": "192.168.1.1",
+  "type": "ROUTER",
+  "checkType": "TCP",
+  "port": 443,
+  "httpPath": null,
+  "expectedStatus": null,
+  "intervalSeconds": 60,
+  "timeoutMs": 3000
+}
+```
+
+Valores aceitos:
+
+- `type`: `ROUTER`, `SWITCH`, `SERVER`, `SITE`.
+- `checkType`: `TCP`, `HTTP`.
+- `intervalSeconds`: mínimo de 10.
+- `timeoutMs`: entre 100 e 10000.
+- `port`: entre 1 e 65535.
+
+Para HTTP, informe `httpPath` e, opcionalmente, `expectedStatus` entre 100 e
+599. O host também precisa ser aprovado pela política de CIDRs.
+
+### Ingestão de logs
+
+Envie um objeto JSON por linha com `Content-Type: application/json`:
+
+```json
+{"timestamp":"2026-12-05T12:30:00Z","source_device":"firewall-01","action":"DENY","source_address":"192.168.1.10","destination_address":"203.0.113.20","destination_port":443,"protocol":"TCP"}
+{"timestamp":"2026-12-05T12:31:00Z","source_device":"switch-01","action":"ALLOW","source_address":"192.168.1.11","destination_address":"203.0.113.21","destination_port":80,"protocol":"TCP"}
+```
+
+- `action`: `ALLOW`, `DENY` ou `DROP`.
+- `protocol`: `TCP`, `UDP` ou `ICMP`.
+- `timestamp`: instante com fuso horário.
+- `source_address` e `destination_address`: IPv4 ou IPv6.
+- `destination_port`: entre 1 e 65535.
+
+O lote aceita até 500 linhas e 256 KB. Linhas inválidas são reportadas
+individualmente na resposta.
 
 ## Testes
 
-Execute a suíte de testes com:
+Suíte Java e testes de integração com Maven:
 
-```bash
+```powershell
 mvn test
+mvn verify
 ```
 
-Os testes de integração que usam Testcontainers precisam de um Docker
-disponível.
+Testes que usam Testcontainers exigem Docker disponível.
 
----
+Testes JavaScript da interface:
 
-## Correções de segurança da T-26
+```powershell
+node --test src/test/js/*.test.mjs
+```
 
-- **SF-02 — Endereço IPv6 de metadados da AWS:** a política de alvos também
-  recusa `fd00:ec2::254`, mesmo quando a lista de CIDRs inclui `::/0`.
-  Teste: `DeviceValidatorTest.rejectsAwsIpv6MetadataAddressEvenWhenAllIpv6TargetsAreConfigured`.
-- **SF-04 — Diferença de tempo no login:** o caminho de usuário inexistente
-  compara a senha com um hash fictício antes de retornar a mesma falha de
-  autenticação. Teste:
-  `AuthServiceTest.rejectsUnknownUsernameWithoutIssuingToken`.
-- **SF-07 — Corpo de ingestão sem limite antes da validação:** a ingestão lê o
-  stream com limite de 256 KB + 1 byte e rejeita lotes excedentes com HTTP 413.
-  Teste:
-  `LogIngestionServiceTest.readsAtMostOneByteBeyondTheBatchLimitForUnknownContentLength`.
+A pipeline do GitHub Actions executa `mvn verify` com Java 25 e valida o padrão
+das mensagens de commit.
 
----
+## Segurança
+
+- Senhas dos usuários iniciais são armazenadas com BCrypt.
+- A API usa JWT com expiração de 15 minutos.
+- O login limita tentativas repetidas por usuário.
+- A interface não usa `localStorage`, `sessionStorage` ou cookies para o token.
+- Respostas da interface incluem cabeçalhos de segurança, incluindo CSP.
+- A política de alvos recusa endereços de metadados e redes link-local, além de
+  validar o host contra `LUMENET_ALLOWED_TARGET_CIDRS`.
+- Uma linha excedente de ingestão é rejeitada com HTTP 413 antes da validação.
 
 ## Autor
 
