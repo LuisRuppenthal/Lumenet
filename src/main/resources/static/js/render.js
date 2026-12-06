@@ -53,6 +53,143 @@ export function renderIncidents(table, tableBody, emptyState, incidents) {
             cell.textContent = value;
             row.append(cell);
         }
+        const logsCell = document.createElement("td");
+        const logsButton = document.createElement("button");
+        logsButton.className = "secondary-button";
+        logsButton.type = "button";
+        logsButton.dataset.action = "toggle-incident-logs";
+        logsButton.dataset.incidentId = incident.id;
+        logsButton.setAttribute("aria-expanded", "false");
+        logsButton.textContent = "Ver logs";
+        logsCell.append(logsButton);
+        row.append(logsCell);
+        tableBody.append(row);
+
+        const detailsRow = document.createElement("tr");
+        detailsRow.hidden = true;
+        const detailsCell = document.createElement("td");
+        detailsCell.colSpan = 4;
+        const section = document.createElement("section");
+        section.dataset.incidentLogs = "";
+        section.dataset.incidentId = incident.id;
+
+        const controls = document.createElement("div");
+        controls.className = "incident-log-controls";
+        const windowLabel = document.createElement("label");
+        windowLabel.textContent = "Janela (minutos)";
+        const windowInput = document.createElement("input");
+        windowInput.type = "number";
+        windowInput.min = "1";
+        windowInput.max = "60";
+        windowInput.step = "1";
+        windowInput.value = "5";
+        windowInput.dataset.logsWindow = "";
+        windowLabel.append(windowInput);
+        const loadButton = document.createElement("button");
+        loadButton.className = "secondary-button";
+        loadButton.type = "button";
+        loadButton.dataset.action = "load-incident-logs";
+        loadButton.textContent = "Carregar logs";
+        controls.append(windowLabel, loadButton);
+        section.append(controls);
+
+        const message = document.createElement("p");
+        message.className = "message";
+        message.setAttribute("role", "status");
+        message.setAttribute("aria-live", "polite");
+        message.dataset.logsMessage = "";
+        section.append(message);
+
+        const logsTableWrapper = document.createElement("div");
+        logsTableWrapper.className = "table-wrapper";
+        const logsTable = document.createElement("table");
+        logsTable.hidden = true;
+        logsTable.dataset.logsTable = "";
+        const logsHead = document.createElement("thead");
+        const logsHeaderRow = document.createElement("tr");
+        for (const heading of [
+            "Data/hora (UTC)",
+            "Origem",
+            "Ação",
+            "IP de origem",
+            "IP de destino",
+            "Porta",
+            "Protocolo"
+        ]) {
+            const cell = document.createElement("th");
+            cell.scope = "col";
+            cell.textContent = heading;
+            logsHeaderRow.append(cell);
+        }
+        logsHead.append(logsHeaderRow);
+        const logsBody = document.createElement("tbody");
+        logsBody.dataset.logsTableBody = "";
+        logsTable.append(logsHead, logsBody);
+        logsTableWrapper.append(logsTable);
+
+        const logsEmpty = document.createElement("p");
+        logsEmpty.className = "empty-state";
+        logsEmpty.hidden = true;
+        logsEmpty.dataset.logsEmpty = "";
+        logsTableWrapper.append(logsEmpty);
+        section.append(logsTableWrapper);
+
+        const pagination = document.createElement("nav");
+        pagination.className = "pagination";
+        pagination.setAttribute("aria-label", "Paginação dos logs do incidente");
+        const previousButton = document.createElement("button");
+        previousButton.className = "secondary-button";
+        previousButton.type = "button";
+        previousButton.dataset.action = "previous-incident-logs";
+        previousButton.textContent = "Anterior";
+        previousButton.disabled = true;
+        const pageLabel = document.createElement("span");
+        pageLabel.dataset.logsPageLabel = "";
+        pageLabel.setAttribute("aria-live", "polite");
+        const nextButton = document.createElement("button");
+        nextButton.className = "secondary-button";
+        nextButton.type = "button";
+        nextButton.dataset.action = "next-incident-logs";
+        nextButton.textContent = "Próxima";
+        nextButton.disabled = true;
+        pagination.append(previousButton, pageLabel, nextButton);
+        section.append(pagination);
+
+        detailsCell.append(section);
+        detailsRow.append(detailsCell);
+        tableBody.append(detailsRow);
+    }
+}
+
+export function renderIncidentLogs(table, tableBody, emptyState, logs) {
+    tableBody.replaceChildren();
+
+    if (logs.length === 0) {
+        table.hidden = true;
+        emptyState.textContent = "Nenhum log encontrado nesta janela.";
+        emptyState.hidden = false;
+        return;
+    }
+
+    emptyState.textContent = "";
+    emptyState.hidden = true;
+    table.hidden = false;
+
+    for (const log of logs) {
+        const row = document.createElement("tr");
+        for (const value of [
+            log.eventTime,
+            log.sourceHost,
+            log.action,
+            log.srcIp,
+            log.dstIp,
+            log.dstPort,
+            log.protocol
+        ]) {
+            const cell = document.createElement("td");
+            cell.textContent = value;
+            row.append(cell);
+        }
         tableBody.append(row);
     }
 }

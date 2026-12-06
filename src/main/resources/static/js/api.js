@@ -1,8 +1,8 @@
 let accessToken;
 
 export class ApiError extends Error {
-    constructor(status) {
-        super("A solicitação à API não foi concluída.");
+    constructor(status, message = "A solicitação à API não foi concluída.") {
+        super(message);
         this.status = status;
     }
 }
@@ -62,7 +62,22 @@ export async function request(path, options = {}) {
         window.dispatchEvent(new Event("auth-expired"));
     }
     if (!response.ok) {
-        throw new ApiError(response.status);
+        const body = await response.text();
+        let message = "A solicitação à API não foi concluída.";
+        try {
+            const problem = JSON.parse(body);
+            if (problem !== null
+                    && typeof problem === "object"
+                    && typeof problem.detail === "string"
+                    && problem.detail.length > 0) {
+                message = problem.detail;
+            }
+        } catch (error) {
+            if (!(error instanceof SyntaxError)) {
+                throw error;
+            }
+        }
+        throw new ApiError(response.status, message);
     }
     if (response.status === 204) {
         return undefined;

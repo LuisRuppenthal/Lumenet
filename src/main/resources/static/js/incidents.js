@@ -1,7 +1,8 @@
 import { ApiError, request } from "./api.js";
-import { renderIncidents } from "./render.js";
+import { renderIncidentLogs, renderIncidents } from "./render.js";
 
 const PAGE_SIZE = 20;
+const LOGS_PAGE_SIZE = 20;
 
 let startIncidentsPage;
 let clearIncidentsPage;
@@ -18,6 +19,7 @@ function formatTimestamp(value) {
 export function toIncidentRow(incident, device) {
     if (incident === null
             || typeof incident !== "object"
+            || typeof incident.id !== "string"
             || typeof incident.deviceId !== "string"
             || !isTimestamp(incident.openedAtUtc)
             || !["OPEN", "CLOSED"].includes(incident.status)
@@ -34,11 +36,39 @@ export function toIncidentRow(incident, device) {
     }
 
     return {
+        id: incident.id,
         device: device.name,
         openedAt: formatTimestamp(incident.openedAtUtc),
         closedAt: incident.closedAtUtc === null
             ? "Em aberto"
             : formatTimestamp(incident.closedAtUtc)
+    };
+}
+
+export function toIncidentLogRow(log) {
+    if (log === null
+            || typeof log !== "object"
+            || !isTimestamp(log.eventTimeUtc)
+            || typeof log.sourceHost !== "string"
+            || !["ALLOW", "DENY", "DROP"].includes(log.action)
+            || typeof log.srcIp !== "string"
+            || typeof log.dstIp !== "string"
+            || (log.dstPort !== null
+                && (!Number.isInteger(log.dstPort)
+                    || log.dstPort < 1
+                    || log.dstPort > 65535))
+            || !["TCP", "UDP", "ICMP"].includes(log.protocol)) {
+        throw new Error("A resposta da API contém um log inválido.");
+    }
+
+    return {
+        eventTime: formatTimestamp(log.eventTimeUtc),
+        sourceHost: log.sourceHost,
+        action: log.action,
+        srcIp: log.srcIp,
+        dstIp: log.dstIp,
+        dstPort: log.dstPort === null ? "—" : String(log.dstPort),
+        protocol: log.protocol
     };
 }
 
@@ -51,6 +81,12 @@ export function isPagedResponse(response) {
         && (response.nextPage === undefined
             || response.nextPage === null
             || (Number.isInteger(response.nextPage) && response.nextPage >= 0));
+}
+
+export function incidentLogsPath(incidentId, windowValue, page) {
+    return `/api/incidents/${encodeURIComponent(incidentId)}/logs`
+        + `?window=${encodeURIComponent(windowValue)}`
+        + `&page=${page}&size=${LOGS_PAGE_SIZE}`;
 }
 
 function requiredElement(selector, constructor) {
@@ -95,6 +131,7 @@ export function initializeIncidentsPage() {
     let nextPage = null;
     let isLoading = false;
     let requestGeneration = 0;
+    let logStates = new Map();
 
     function updateControls() {
         refreshButton.disabled = isLoading;
@@ -149,6 +186,10 @@ export function initializeIncidentsPage() {
                 return;
             }
             renderIncidents(table, tableBody, emptyState, rows);
+            logStates = new Map(rows.map(incident => [
+                incident.id,
+                { page: 0, nextPage: null, requestGeneration: 0, isLoading: false }
+            ]));
             currentPage = page;
             nextPage = result.nextPage ?? null;
             pageLabel.textContent = result.total === 0
@@ -168,6 +209,109 @@ export function initializeIncidentsPage() {
             if (generation === requestGeneration) {
                 isLoading = false;
                 updateControls();
+            }
+        }
+    }
+
+    function updateLogControls(section, state) {
+        const windowInput = section.querySelector("[data-logs-window]");
+        const loadButton = section.querySelector(
+            '[data-action="load-incident-logs"]'
+        );
+        const previousButton = section.querySelector(
+            '[data-action="previous-incident-logs"]'
+        );
+        const nextButton = section.querySelector(
+            '[data-action="next-incident-logs"]'
+        );
+        if (!(windowInput instanceof HTMLInputElement)
+                || !(loadButton instanceof HTMLButtonElement)
+                || !(previousButton instanceof HTMLButtonElement)
+                || !(nextButton instanceof HTMLButtonElement)) {
+            throw new Error("Os controles de logs do incidente estão incompletos.");
+        }
+        windowInput.disabled = state.isLoading;
+        loadButton.disabled = state.isLoading;
+        previousButton.disabled = state.isLoading || state.page === 0;
+        nextButton.disabled = state.isLoading || state.nextPage === null;
+    }
+
+    async function loadLogs(section, page) {
+        const incidentId = section.dataset.incidentId;
+        const state = logStates.get(incidentId);
+        const windowInput = section.querySelector("[data-logs-window]");
+        const message = section.querySelector("[data-logs-message]");
+        const table = section.querySelector("[data-logs-table]");
+        const tableBody = section.querySelector("[data-logs-table-body]");
+        const emptyState = section.querySelector("[data-logs-empty]");
+        const pageLabel = section.querySelector("[data-logs-page-label]");
+        if (state === undefined
+                || !(windowInput instanceof HTMLInputElement)
+                || !(message instanceof HTMLElement)
+                || !(table instanceof HTMLTableElement)
+                || !(tableBody instanceof HTMLTableSectionElement)
+                || !(emptyState instanceof HTMLElement)
+                || !(pageLabel instanceof HTMLElement)
+                || !Number.isInteger(page)
+                || page < 0
+                || state.isLoading) {
+            return;
+        }
+
+        const generation = ++state.requestGeneration;
+        state.isLoading = true;
+        if (page === 0) {
+            state.nextPage = null;
+        }
+        message.textContent = "Carregando logs...";
+        pageLabel.textContent = "";
+        tableBody.replaceChildren();
+        table.hidden = true;
+        emptyState.textContent = "";
+        emptyState.hidden = true;
+        updateLogControls(section, state);
+
+        try {
+            const result = await request(incidentLogsPath(
+                incidentId,
+                windowInput.value,
+                page
+            ));
+            if (logStates.get(incidentId) !== state
+                    || generation !== state.requestGeneration) {
+                return;
+            }
+            if (!isPagedResponse(result)
+                    || result.items.some(log => log === null
+                        || typeof log !== "object")) {
+                throw new Error("A resposta da API contém uma página de logs inválida.");
+            }
+            const logs = result.items.map(toIncidentLogRow);
+            renderIncidentLogs(table, tableBody, emptyState, logs);
+            state.page = page;
+            state.nextPage = result.nextPage ?? null;
+            pageLabel.textContent = result.total === 0
+                ? "Nenhum log"
+                : `Página ${state.page + 1} · ${result.total} logs`;
+            message.textContent = "";
+        } catch (error) {
+            if (logStates.get(incidentId) !== state
+                    || generation !== state.requestGeneration) {
+                return;
+            }
+            if (error instanceof ApiError && error.status === 401) {
+                return;
+            }
+            message.textContent = error instanceof ApiError
+                    && error.status === 400
+                    && error.message !== ""
+                ? error.message
+                : "Não foi possível carregar os logs. Tente novamente.";
+        } finally {
+            if (logStates.get(incidentId) === state
+                    && generation === state.requestGeneration) {
+                state.isLoading = false;
+                updateLogControls(section, state);
             }
         }
     }
@@ -192,6 +336,50 @@ export function initializeIncidentsPage() {
             loadPage(nextPage);
         }
     });
+    tableBody.addEventListener("click", event => {
+        if (!(event.target instanceof Element)) {
+            return;
+        }
+        const button = event.target.closest("button[data-action]");
+        if (!(button instanceof HTMLButtonElement)) {
+            return;
+        }
+        const incidentId = button.dataset.incidentId
+            ?? button.closest("[data-incident-logs]")?.dataset.incidentId;
+        const section = incidentId === undefined
+            ? null
+            : Array.from(tableBody.querySelectorAll("[data-incident-logs]"))
+                .find(item => item.dataset.incidentId === incidentId);
+        if (!(section instanceof HTMLElement)) {
+            return;
+        }
+
+        if (button.dataset.action === "toggle-incident-logs") {
+            const detailsRow = section.closest("tr");
+            if (!(detailsRow instanceof HTMLTableRowElement)) {
+                return;
+            }
+            detailsRow.hidden = !detailsRow.hidden;
+            button.setAttribute("aria-expanded", String(!detailsRow.hidden));
+            button.textContent = detailsRow.hidden ? "Ver logs" : "Ocultar logs";
+            const state = logStates.get(incidentId);
+            if (!detailsRow.hidden && state !== undefined) {
+                void loadLogs(section, state.page);
+            }
+        } else if (button.dataset.action === "load-incident-logs") {
+            void loadLogs(section, 0);
+        } else if (button.dataset.action === "previous-incident-logs") {
+            const state = logStates.get(incidentId);
+            if (state !== undefined && state.page > 0) {
+                void loadLogs(section, state.page - 1);
+            }
+        } else if (button.dataset.action === "next-incident-logs") {
+            const state = logStates.get(incidentId);
+            if (state !== undefined && state.nextPage !== null) {
+                void loadLogs(section, state.nextPage);
+            }
+        }
+    });
 
     startIncidentsPage = () => loadPage(0);
     clearIncidentsPage = () => {
@@ -200,6 +388,7 @@ export function initializeIncidentsPage() {
         currentPage = 0;
         nextPage = null;
         isLoading = false;
+        logStates = new Map();
         message.textContent = "";
         pageLabel.textContent = "";
         tableBody.replaceChildren();
