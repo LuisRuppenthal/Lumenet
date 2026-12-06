@@ -7,6 +7,10 @@ import {
     initializeIncidentsPage,
     resetIncidentsPage
 } from "./incidents.js";
+import {
+    initializeDashboardPage,
+    resetDashboardPage
+} from "./dashboard.js";
 
 const loginPanel = document.querySelector("#login-panel");
 const form = document.querySelector("#login-form");
@@ -18,8 +22,10 @@ const authenticatedPanel = document.querySelector("#authenticated-panel");
 const logoutButton = document.querySelector("#logout-button");
 const devicesView = document.querySelector("#devices-view");
 const incidentsView = document.querySelector("#incidents-view");
+const dashboardView = document.querySelector("#dashboard-view");
 const devicesNavigation = document.querySelector("#devices-nav-button");
 const incidentsNavigation = document.querySelector("#incidents-nav-button");
+const dashboardNavigation = document.querySelector("#dashboard-nav-button");
 
 if (!(loginPanel instanceof HTMLElement)
         || !(form instanceof HTMLFormElement)
@@ -31,27 +37,38 @@ if (!(loginPanel instanceof HTMLElement)
         || !(logoutButton instanceof HTMLButtonElement)
         || !(devicesView instanceof HTMLElement)
         || !(incidentsView instanceof HTMLElement)
+        || !(dashboardView instanceof HTMLElement)
         || !(devicesNavigation instanceof HTMLButtonElement)
-        || !(incidentsNavigation instanceof HTMLButtonElement)) {
+        || !(incidentsNavigation instanceof HTMLButtonElement)
+        || !(dashboardNavigation instanceof HTMLButtonElement)) {
     throw new Error("A página de login está incompleta.");
 }
 
 function showView(view) {
     const showDevices = view === "devices";
+    const showIncidents = view === "incidents";
     devicesView.hidden = !showDevices;
-    incidentsView.hidden = showDevices;
+    incidentsView.hidden = !showIncidents;
+    dashboardView.hidden = showDevices || showIncidents;
     devicesNavigation.setAttribute("aria-pressed", String(showDevices));
-    incidentsNavigation.setAttribute("aria-pressed", String(!showDevices));
+    incidentsNavigation.setAttribute("aria-pressed", String(showIncidents));
+    dashboardNavigation.setAttribute(
+        "aria-pressed",
+        String(!showDevices && !showIncidents)
+    );
 
     if (showDevices) {
         initializeDevicesPage();
-    } else {
+    } else if (showIncidents) {
         initializeIncidentsPage();
+    } else {
+        initializeDashboardPage();
     }
 }
 
 devicesNavigation.addEventListener("click", () => showView("devices"));
 incidentsNavigation.addEventListener("click", () => showView("incidents"));
+dashboardNavigation.addEventListener("click", () => showView("dashboard"));
 
 form.addEventListener("submit", async event => {
     event.preventDefault();
@@ -82,6 +99,7 @@ logoutButton.addEventListener("click", () => {
     logout();
     resetDevicesPage();
     resetIncidentsPage();
+    resetDashboardPage();
     authenticatedPanel.hidden = true;
     loginPanel.hidden = false;
     message.textContent = "";
@@ -91,6 +109,7 @@ logoutButton.addEventListener("click", () => {
 window.addEventListener("auth-expired", () => {
     resetDevicesPage();
     resetIncidentsPage();
+    resetDashboardPage();
     authenticatedPanel.hidden = true;
     loginPanel.hidden = false;
     passwordInput.value = "";

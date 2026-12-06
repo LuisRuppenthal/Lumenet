@@ -46,6 +46,8 @@
                     type="button" aria-pressed="true">Dispositivos</button>
             <button id="incidents-nav-button" class="secondary-button"
                     type="button" aria-pressed="false">Incidentes</button>
+            <button id="dashboard-nav-button" class="secondary-button"
+                    type="button" aria-pressed="false">Painel</button>
         </nav>
 
         <section id="devices-view" aria-labelledby="devices-title">
@@ -125,6 +127,84 @@
                 <button id="next-incidents-page" class="secondary-button"
                         type="button">Próxima</button>
             </nav>
+        </section>
+
+        <section id="dashboard-view" aria-labelledby="dashboard-title" hidden>
+            <header class="devices-header">
+                <div>
+                    <h2 id="dashboard-title">Painel</h2>
+                    <p class="description">
+                        Métricas do período selecionado.
+                    </p>
+                </div>
+                <button id="refresh-dashboard-button" type="button">Atualizar</button>
+            </header>
+
+            <div class="dashboard-period">
+                <label for="dashboard-from">De</label>
+                <input id="dashboard-from" type="datetime-local" required>
+                <label for="dashboard-to">Até</label>
+                <input id="dashboard-to" type="datetime-local" required>
+            </div>
+
+            <p id="dashboard-message" class="message" role="status"
+               aria-live="polite"></p>
+
+            <section class="dashboard-metric" aria-labelledby="availability-title">
+                <h3 id="availability-title">Disponibilidade por dispositivo</h3>
+                <div class="table-wrapper">
+                    <table id="availability-table" hidden>
+                        <thead>
+                        <tr>
+                            <th scope="col">Dispositivo</th>
+                            <th scope="col">Disponibilidade</th>
+                        </tr>
+                        </thead>
+                        <tbody id="availability-table-body"></tbody>
+                    </table>
+                    <p id="availability-empty" class="empty-state" hidden></p>
+                </div>
+            </section>
+
+            <section class="dashboard-metric" aria-labelledby="unstable-title">
+                <h3 id="unstable-title">Dispositivos mais instáveis</h3>
+                <div class="table-wrapper">
+                    <table id="unstable-table" hidden>
+                        <thead>
+                        <tr>
+                            <th scope="col">Dispositivo</th>
+                            <th scope="col">Incidentes</th>
+                        </tr>
+                        </thead>
+                        <tbody id="unstable-table-body"></tbody>
+                    </table>
+                    <p id="unstable-empty" class="empty-state" hidden></p>
+                </div>
+            </section>
+
+            <section class="dashboard-metric" aria-labelledby="incident-denials-title">
+                <h3 id="incident-denials-title">Negações ao redor dos incidentes</h3>
+                <div class="table-wrapper">
+                    <table id="incident-denials-table" hidden>
+                        <thead>
+                        <tr>
+                            <th scope="col">Dispositivo</th>
+                            <th scope="col">Abertura (UTC)</th>
+                            <th scope="col">Negações</th>
+                        </tr>
+                        </thead>
+                        <tbody id="incident-denials-table-body"></tbody>
+                    </table>
+                    <p id="incident-denials-empty" class="empty-state" hidden></p>
+                </div>
+                <nav class="pagination" aria-label="Paginação das negações">
+                    <button id="previous-denials-page" class="secondary-button"
+                            type="button">Anterior</button>
+                    <span id="denials-page-label" aria-live="polite"></span>
+                    <button id="next-denials-page" class="secondary-button"
+                            type="button">Próxima</button>
+                </nav>
+            </section>
         </section>
     </section>
 </main>

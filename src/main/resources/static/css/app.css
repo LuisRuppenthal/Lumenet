@@ -185,6 +185,31 @@ button {
     gap: 0.5rem;
 }
 
+.dashboard-period {
+    display: grid;
+    grid-template-columns: auto minmax(12rem, 1fr) auto minmax(12rem, 1fr);
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin: 1.5rem 0;
+}
+
+.dashboard-period label {
+    margin: 0;
+}
+
+.dashboard-metric {
+    margin-top: 2rem;
+}
+
+.dashboard-metric h3 {
+    margin: 0 0 0.75rem;
+    font-size: 1.05rem;
+}
+
+.dashboard-metric .pagination {
+    margin-bottom: 0;
+}
+
 .incident-tabs button {
     margin: 0 0 1rem;
 }
@@ -291,6 +316,11 @@ tbody tr:last-child td {
     .incident-log-controls {
         align-items: stretch;
         flex-direction: column;
+    }
+
+    .dashboard-period {
+        grid-template-columns: 1fr;
+        gap: 0.4rem;
     }
 
     .incident-log-controls input,

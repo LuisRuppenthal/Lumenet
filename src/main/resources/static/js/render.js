@@ -193,3 +193,71 @@ export function renderIncidentLogs(table, tableBody, emptyState, logs) {
         tableBody.append(row);
     }
 }
+
+function renderDashboardTable(table, tableBody, emptyState, rows, columns, label) {
+    tableBody.replaceChildren();
+
+    if (rows.length === 0) {
+        table.hidden = true;
+        emptyState.textContent = `Nenhum resultado para ${label}.`;
+        emptyState.hidden = false;
+        return;
+    }
+
+    emptyState.textContent = "";
+    emptyState.hidden = true;
+    table.hidden = false;
+
+    for (const rowData of rows) {
+        const row = document.createElement("tr");
+        for (const column of columns) {
+            const cell = document.createElement("td");
+            cell.textContent = rowData[column];
+            row.append(cell);
+        }
+        tableBody.append(row);
+    }
+}
+
+export function renderDashboardMetrics(
+    availability,
+    unstable,
+    incidentDenials,
+    elements
+) {
+    renderDashboardTable(
+        elements.availabilityTable,
+        elements.availabilityBody,
+        elements.availabilityEmpty,
+        availability,
+        ["deviceName", "availability"],
+        "disponibilidade"
+    );
+    renderDashboardTable(
+        elements.unstableTable,
+        elements.unstableBody,
+        elements.unstableEmpty,
+        unstable,
+        ["deviceName", "incidentCount"],
+        "instabilidade"
+    );
+    renderDashboardTable(
+        elements.incidentDenialsTable,
+        elements.incidentDenialsBody,
+        elements.incidentDenialsEmpty,
+        incidentDenials,
+        ["deviceName", "openedAt", "denialCount"],
+        "negações de incidentes"
+    );
+}
+
+export function renderIncidentDenials(rows, elements) {
+    renderDashboardTable(
+        elements.incidentDenialsTable,
+        elements.incidentDenialsBody,
+        elements.incidentDenialsEmpty,
+        rows,
+        ["deviceName", "openedAt", "denialCount"],
+        "negações de incidentes"
+    );
+}
