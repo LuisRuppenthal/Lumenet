@@ -196,9 +196,18 @@ Os tokens expiram em 15 minutos.
 A interface pode ser aberta em <http://localhost:8080/>. Ela permite:
 
 - consultar e atualizar dispositivos;
+- cadastrar dispositivos manualmente com perfil `ADMIN`;
 - listar incidentes abertos ou fechados;
 - carregar logs próximos à abertura e ao fechamento de um incidente;
 - selecionar um período e visualizar as métricas do painel.
+
+Para cadastrar, entre com um usuário `ADMIN`, abra **Dispositivos** e selecione
+**Cadastrar dispositivo**. Informe nome, endereço, tipo, verificação, porta,
+intervalo e tempo limite. Para uma verificação HTTP, informe também o caminho;
+o status esperado é opcional. O formulário mostra erros de validação, nome
+duplicado e endereço fora dos CIDRs permitidos sem apagar os dados informados.
+Após o cadastro, a lista é atualizada. Usuários `READER` não veem a ação, e a
+API também impede o cadastro para esse perfil.
 
 O token é mantido somente na memória da página. Ao recarregar, um novo login é
 necessário.

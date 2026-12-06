@@ -39,6 +39,8 @@
 | T-35 | Logs ao redor do incidente na tela | RF-16, RF-10, RN-08, RN-16 | T-34 | Mostra os logs da janela escolhida (1 a 60 minutos, padrão 5) com paginação e exibe a mensagem da API para janela inválida; log e dispositivo com HTML ou script aparecem como texto e não executam, conforme roteiro manual registrado |
 | T-36 | Tela do painel | RF-16, RF-13, RF-13a, RF-13e | T-32 | Mostra as três métricas para o período escolhido (padrão 24 horas); disponibilidade nula aparece como "sem dados" |
 | T-37 | Registrar os achados SF-08 e SF-09 e documentar a interface | RF-16, security-findings.md (SF-08, SF-09) | T-35, T-36 | SF-08 e SF-09 têm teste ou roteiro que reproduz o risco e estado registrado (corrigido ou não reproduzido); README explica como acessar a interface e traz prints ou GIF com dados sintéticos |
+| T-38 | Cadastrar dispositivos pela interface | RF-16, RN-13, RN-16, RN-21 | T-33 | A ação de cadastro aparece somente para ADMIN, inclusive no estado vazio; formulário usa POST /api/devices, solicita os campos do contrato e só solicita caminho/status para HTTP; sucesso limpa o formulário e atualiza a lista; erros de validação, conflito e CIDR são apresentados sem perder os dados; teste confirma que READER não consegue cadastrar e recebe 403 pela API; README explica como cadastrar um dispositivo manualmente |
+| T-39 | Descobrir candidatos em rede autorizada | RF-17, RN-02, RN-22 | T-06, T-24, T-38 | A descoberta é secundária e nunca inicia ao abrir a tela; antes do código, define e documenta limites fixos de endereços e duração por execução; POST /api/devices/discovery exige ADMIN e recusa CIDR não autorizado, mais amplo ou acima dos limites; candidatos são apresentados sem persistência nem verificação antes da confirmação; seleção abre o cadastro manual com o endereço preenchido; POST /api/devices revalida a política; READER recebe 403 e ausência de token recebe 401; estados sem CIDR e sem candidatos são explicativos; README documenta o fluxo e seus limites |
 
 ## Marcos
 
@@ -50,12 +52,12 @@
 | M3 | T-22 a T-24 | 15/02 |
 | M4 | T-25 a T-27 | 05/03 |
 | M5 | T-28 a T-30 | 20/04 |
-| M6 | T-31 a T-37 | 31/01 |
+| M6 | T-31 a T-39 | 31/01 |
 
 Corte de segurança: se o M2 não estiver pronto em 31/01, reduzir para
 analisador de arquivos de exemplo, sem endpoint de ingestão, e manter o
 monitor como destaque.
 
-Corte de segurança do M6: se o tempo apertar, cortar a T-36 (painel); a
-interface mantém dispositivos, incidentes e logs ao redor, que são o
-diferencial do projeto.
+Corte de segurança do M6: se o tempo apertar, adiar primeiro a descoberta
+opcional (T-39); depois, se necessário, cortar a T-36 (painel). A interface
+mantém dispositivos, cadastro manual, incidentes e logs ao redor.

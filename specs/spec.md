@@ -31,6 +31,8 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
 - Como administrador ou leitor, quero acompanhar dispositivos, incidentes e
   métricas em uma página web, para ver o que está fora do ar e o que aconteceu
   antes da queda sem montar chamadas à API
+- Como administrador, quero cadastrar um dispositivo pela tela de dispositivos,
+  para adicioná-lo ao monitoramento sem montar uma chamada à API
 
 ## Requisitos funcionais
 - RF-01: o administrador cadastra um dispositivo informando nome, endereço,
@@ -94,13 +96,26 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
     antigo
   - resultados de incidentes são ordenados pela abertura mais recente
   - resultados de dispositivos são ordenados pelo nome
-- RF-16: o sistema oferece uma interface web somente de leitura, com quatro
-  telas: login; dispositivos, com o resultado da última verificação e a
-  latência de cada um; incidentes abertos e fechados, com os logs ao redor
-  de cada incidente; e painel com as três métricas
-  - a interface usa somente as rotas da API existentes e não cria rota nova
-  - a interface não cadastra, altera nem desativa dispositivos e não envia
-    logs
+- RF-16: o sistema oferece uma interface web com quatro telas: login;
+  dispositivos, com o resultado da última verificação e a latência de cada
+  um; incidentes abertos e fechados, com os logs ao redor de cada incidente;
+  e painel com as três métricas
+  - após o login, a interface abre a tela de dispositivos; o cadastro manual
+    é a ação principal e a descoberta de RF-17 é uma ação secundária
+  - a interface acessa dados somente pela API; além das rotas existentes,
+    somente a descoberta definida em RF-17 pode adicionar uma rota
+  - o administrador pode cadastrar dispositivos pela tela de dispositivos;
+    leitores não podem cadastrar, alterar ou desativar dispositivos nem enviar
+    logs, e alteração, desativação e envio de logs permanecem fora da interface
+  - o cadastro pela interface envia os campos já definidos para
+    `POST /api/devices`; para HTTP, caminho e status esperado são informados,
+    e para TCP esses campos não são solicitados
+  - o cadastro manual é o fluxo principal; a descoberta é uma ação secundária
+    e nunca é iniciada automaticamente ao abrir a tela ou após o login
+  - a interface mostra erros de validação e de política de alvos devolvidos
+    pela API sem ocultar o motivo
+  - a tela de dispositivos mantém uma ação para atualizar os dados e, quando
+    vazia, apresenta a ação de cadastro somente para administradores
   - a tela de dispositivos considera a última verificação das últimas 24
     horas; sem verificações nesse período, mostra "sem verificações recentes"
   - o período do painel é escolhido na tela, com padrão de 24 horas até
@@ -109,6 +124,21 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
     minutos, com padrão de 5
   - cada tela tem uma ação para atualizar os dados manualmente
   - listas paginadas permitem avançar e voltar entre as páginas
+- RF-17: o administrador pode iniciar, de forma opcional, a descoberta de
+  dispositivos candidatos em uma rede autorizada
+  - a descoberta é uma ação secundária acessível pela tela de dispositivos;
+    não substitui nem antecede o fluxo principal de cadastro manual
+  - o administrador informa a rede dentro dos CIDRs configurados; a API
+    recusa redes que não estejam integralmente contidas em uma rede permitida
+  - cada execução fica restrita a uma única rede e tem limites máximos de
+    endereços e duração, definidos e documentados antes da implementação; a
+    API recusa solicitações que excedam esses limites
+  - a descoberta apenas apresenta candidatos; não cria dispositivos nem
+    inicia verificações recorrentes automaticamente
+  - o administrador seleciona um candidato e confirma o cadastro pelo fluxo
+    normal, preenchendo os demais campos necessários
+  - a API aplica ao candidato as mesmas regras de alvos permitidos do cadastro
+    manual, inclusive ao confirmar o cadastro
 
 ## Regras de negócio
 - RN-01: o nome do dispositivo é único em todo o sistema
@@ -181,6 +211,13 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   outra origem e a incorporação da página dentro de outros sites
 - RN-20: os arquivos da interface são públicos e não contêm dado do sistema
   nem segredo; todo dado vem da API, mediante token
+- RN-21: a interface só oferece o cadastro de dispositivos a administradores,
+  mas a autorização é sempre aplicada pela API e não depende dos controles
+  visuais da página
+- RN-22: a descoberta é iniciada explicitamente por um ADMIN e limitada a uma
+  rede integralmente contida nos CIDRs configurados; cada candidato é
+  revalidado pela política de alvos, e nenhum candidato é cadastrado sem
+  confirmação explícita
 
 ## Casos de borda
 - Nome de dispositivo já em uso: recusar o cadastro e explicar o motivo
@@ -208,6 +245,20 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   indicar se o usuário existe
 - Lista sem registros (dispositivos, incidentes ou logs): mostrar estado
   vazio, e não erro
+- Cadastro pela interface com dados inválidos ou endereço fora dos CIDRs
+  permitidos: mostrar o erro devolvido pela API e preservar os dados digitados
+- Tentativa de cadastro por leitor: a API recusa com 403 e a interface não
+  oferece a ação de cadastro
+- Descoberta sem CIDRs configurados: a ação fica indisponível e explica que é
+  necessário configurar uma rede autorizada
+- CIDR de descoberta fora das redes permitidas ou mais amplo que elas: a API
+  recusa a operação
+- CIDR de descoberta que exceda os limites de endereços ou duração: a API
+  recusa a operação
+- Descoberta sem candidatos: mostrar estado vazio sem criar dispositivos
+- Candidato descoberto que deixa de ser permitido antes da confirmação:
+  recusar o cadastro pela mesma política de alvos usada no cadastro manual
+- Tentativa de descoberta por leitor: a API recusa com 403
 - Dispositivo sem verificação nas últimas 24 horas: mostrar "sem
   verificações recentes", sem cor de sucesso nem de falha
 - Disponibilidade nula no painel: mostrar "sem dados", e não 0%
@@ -218,11 +269,12 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
 
 ## Fora de escopo
 - Logs em tempo real (streaming) e mais de um formato de log
-- Verificação por ICMP (ping), SNMP e descoberta automática de rede
+- Verificação por ICMP (ping) e SNMP
 - Notificações por e-mail ou aplicativos de mensagem
 - Mais de uma organização no mesmo sistema
-- Cadastro, alteração e desativação de dispositivos e envio de logs pela
-  interface web (a interface é somente de leitura)
+- Alteração e desativação de dispositivos e envio de logs pela interface web
+- Descoberta recorrente ou iniciada automaticamente e cadastro automático dos
+  candidatos encontrados
 - Atualização automática dos dados da interface; a pessoa atualiza
   manualmente
 - Cadastro de usuários pela API; os usuários iniciais vêm de configuração
@@ -240,7 +292,18 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   inválidas com número e motivo
 - Os logs ao redor de um incidente são devolvidos pela janela definida
 - Sem token, qualquer rota protegida responde acesso não autorizado
-- O leitor não consegue cadastrar, alterar nem desativar dispositivos
+- O administrador consegue cadastrar um dispositivo pela tela usando a API
+  existente, e a lista é atualizada após o cadastro
+- O leitor não vê a ação de cadastro, e a API recusa sua tentativa com 403
+- Erros de validação e de CIDR no cadastro são apresentados sem perder os
+  valores preenchidos
+- O cadastro manual é apresentado como caminho principal; a descoberta é
+  secundária, não inicia sozinha e só pode ser iniciada por ADMIN
+- A descoberta aceita somente uma rede integralmente coberta pelos CIDRs
+  configurados e dentro dos limites máximos por execução; apresenta candidatos
+  sem persistir dispositivos e exige confirmação explícita para cada cadastro
+- A API recusa descoberta por READER e revalida o alvo antes de cadastrar um
+  candidato
 - As três métricas do painel batem com os dados de um conjunto de teste
 - Após reiniciar a aplicação, os dados persistidos continuam disponíveis
 - Sem login, a interface não mostra nenhum dado do sistema; com usuário e
@@ -253,4 +316,6 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   executa
 - Com o token expirado, a próxima ação da interface volta ao login
 - O token não aparece no armazenamento do navegador, nos cookies nem na URL
-- A interface não faz nenhuma chamada de escrita à API
+- A interface só faz chamadas de escrita para `POST /api/devices` e para a
+  rota protegida de descoberta, em nome de um administrador; nenhuma outra
+  escrita é permitida pela interface

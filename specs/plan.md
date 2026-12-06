@@ -113,11 +113,16 @@ Autenticação
 - POST /api/auth/login saída: accessToken, expiresInSeconds; 401 se
   credenciais erradas; 429 se bloqueado pela RN-14
 
-Dispositivos (ADMIN altera, LEITOR consulta)
+Dispositivos (ADMIN cadastra e descobre; LEITOR consulta)
 - POST /api/devices entrada: name, host, type, checkType, port, httpPath,
   expectedStatus, intervalSeconds, timeoutMs
 - POST /api/devices saída: 201 com o dispositivo e seu id; 400 com
   ProblemDetails listando campos inválidos; 409 se o nome já existe
+- POST /api/devices/discovery (ADMIN) entrada: cidr; retorna candidatos sem
+  persistir dispositivos, em `candidates` com o endereço `host`; 400 se a
+  rede não estiver integralmente coberta pelos CIDRs permitidos ou exceder os
+  limites fixos de endereços/duração, definidos e documentados na T-39; 401
+  sem token e 403 para LEITOR
 - GET /api/devices e GET /api/devices/{id}; GET /api/devices usa a paginação
   comum com `items`, `total` e `nextPage`
 - PUT /api/devices/{id}
@@ -151,6 +156,16 @@ Painel
 Interface web (arquivos públicos; dados só pela API, com token)
 - GET / entrega index.html; /css/** e /js/** entregam os demais arquivos
 - Login: POST /api/auth/login
+- Cadastro de dispositivo (somente ADMIN): POST /api/devices com os campos
+  do contrato existente; erros de validação, conflito e política de alvos são
+  apresentados na tela, e a lista é recarregada após sucesso
+- Descoberta opcional (somente ADMIN): POST /api/devices/discovery recebe um
+  CIDR integralmente contido em uma rede permitida e dentro dos limites fixos
+  de endereços e duração definidos na T-39; retorna candidatos com o endereço
+  para preencher o cadastro, sem persistir dispositivos; o cadastro confirmado
+  usa POST /api/devices e passa novamente pela política de alvos
+- Após o login, a tela de dispositivos é aberta; cadastro manual é a ação
+  principal e a descoberta é secundária, nunca iniciada automaticamente
 - Dispositivos: GET /api/devices?page=&size= (tamanho de página da tela:
   20) e, para cada dispositivo da página, GET
   /api/devices/{id}/checks?from=&to=&size=1 com o período das últimas 24
@@ -160,7 +175,12 @@ Interface web (arquivos públicos; dados só pela API, com token)
 - Logs ao redor: GET /api/incidents/{id}/logs?window=&page=&size=
 - Painel: GET /api/dashboard/uptime, /unstable e /incident-denials com
   from e to
-- Nenhuma chamada de escrita parte da interface
+- As únicas chamadas de escrita da interface são POST /api/devices e
+  POST /api/devices/discovery; ambas exigem ADMIN e a API autoriza cada
+  operação, limita a descoberta aos CIDRs configurados e não cadastra
+  candidatos sem confirmação
+  O limite de endereços e duração é fixo, definido na T-39 e documentado, sem
+  execução periódica ou automática.
 
 Erros comuns: 400 validação, 401 sem token, 403 perfil insuficiente, 404
 inexistente, 409 conflito, 413 corpo grande, 429 login bloqueado
@@ -185,6 +205,6 @@ inexistente, 409 conflito, 413 corpo grande, 429 login bloqueado
   D-15 e D-16 e tratado no achado SF-08
 - Interface: token só em memória, então recarregar a página exige novo
   login; custo aceito para não deixar o token em armazenamento do navegador
-- Interface: o marco M6 tem 7 tarefas e cerca de 10 a 15 horas; se
-  apertar, cortar a tela do painel (T-36) e manter dispositivos, incidentes e
-  logs ao redor
+- Interface: a descoberta é opcional; se o tempo do M6 apertar, adiar T-39
+  antes de reduzir o fluxo principal de cadastro manual. Se ainda for
+  necessário, cortar a tela do painel (T-36).

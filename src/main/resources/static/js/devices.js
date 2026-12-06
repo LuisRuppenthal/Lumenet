@@ -1,4 +1,4 @@
-import { ApiError, request } from "./api.js";
+import { ApiError, hasRole, request } from "./api.js";
 import { renderDevices } from "./render.js";
 
 const PAGE_SIZE = 20;
@@ -46,6 +46,52 @@ export function toDeviceRow(device, checks) {
     };
 }
 
+export function toDeviceCreatePayload(values) {
+    const checkType = values.get("checkType");
+    const httpCheck = checkType === "HTTP";
+    const expectedStatus = values.get("expectedStatus");
+    return {
+        name: values.get("name").trim(),
+        host: values.get("host").trim(),
+        type: values.get("type"),
+        checkType,
+        port: Number(values.get("port")),
+        httpPath: httpCheck ? values.get("httpPath").trim() : null,
+        expectedStatus: httpCheck && expectedStatus !== ""
+            ? Number(expectedStatus)
+            : null,
+        intervalSeconds: Number(values.get("intervalSeconds")),
+        timeoutMs: Number(values.get("timeoutMs"))
+    };
+}
+
+export function deviceCreationErrorMessage(error) {
+    if (!(error instanceof ApiError)) {
+        return "Não foi possível cadastrar o dispositivo. Tente novamente.";
+    }
+    if (error.status === 403) {
+        return "Seu perfil não tem permissão para cadastrar dispositivos.";
+    }
+    if (error.status === 409) {
+        return error.message;
+    }
+    if (error.status === 400) {
+        const fieldErrors = error.problem?.fieldErrors;
+        if (fieldErrors !== null
+                && typeof fieldErrors === "object"
+                && !Array.isArray(fieldErrors)) {
+            const messages = Object.values(fieldErrors)
+                .filter(Array.isArray)
+                .flat()
+                .filter(message => typeof message === "string");
+            if (messages.length > 0) {
+                return [...new Set(messages)].join(". ");
+            }
+        }
+    }
+    return error.message;
+}
+
 function isPagedResponse(response) {
     return response !== null
         && typeof response === "object"
@@ -64,6 +110,16 @@ function requiredElement(selector, constructor) {
 }
 
 export function initializeDevicesPage() {
+    const addDeviceButton = requiredElement(
+        "#add-device-button",
+        HTMLButtonElement
+    );
+    const createForm = requiredElement("#device-create-form", HTMLFormElement);
+    addDeviceButton.hidden = !hasRole("ADMIN");
+    if (addDeviceButton.hidden) {
+        createForm.hidden = true;
+    }
+
     if (startDevicesPage !== undefined) {
         void startDevicesPage();
         return;
@@ -86,16 +142,48 @@ export function initializeDevicesPage() {
     const table = requiredElement("#devices-table", HTMLTableElement);
     const tableBody = requiredElement("#devices-table-body", HTMLTableSectionElement);
     const emptyState = requiredElement("#devices-empty", HTMLElement);
+    const deviceFormMessage = requiredElement(
+        "#device-form-message",
+        HTMLElement
+    );
+    const checkTypeInput = requiredElement(
+        "#device-check-type",
+        HTMLSelectElement
+    );
+    const httpFields = requiredElement("#device-http-fields", HTMLElement);
+    const httpPathInput = requiredElement(
+        "#device-http-path",
+        HTMLInputElement
+    );
+    const submitDeviceButton = requiredElement(
+        "#submit-device-button",
+        HTMLButtonElement
+    );
+    const cancelDeviceButton = requiredElement(
+        "#cancel-device-button",
+        HTMLButtonElement
+    );
 
     let currentPage = 0;
     let nextPage = null;
     let isLoading = false;
+    let isCreating = false;
     let requestGeneration = 0;
 
     function updateControls() {
-        refreshButton.disabled = isLoading;
-        previousButton.disabled = isLoading || currentPage === 0;
-        nextButton.disabled = isLoading || nextPage === null;
+        const isBusy = isLoading || isCreating;
+        refreshButton.disabled = isBusy;
+        previousButton.disabled = isBusy || currentPage === 0;
+        nextButton.disabled = isBusy || nextPage === null;
+        addDeviceButton.disabled = isBusy;
+        submitDeviceButton.disabled = isBusy;
+        cancelDeviceButton.disabled = isBusy;
+    }
+
+    function updateHttpFields() {
+        const isHttp = checkTypeInput.value === "HTTP";
+        httpFields.hidden = !isHttp;
+        httpPathInput.required = isHttp;
     }
 
     async function loadPage(page) {
@@ -172,6 +260,48 @@ export function initializeDevicesPage() {
             loadPage(nextPage);
         }
     });
+    addDeviceButton.addEventListener("click", () => {
+        createForm.hidden = false;
+        deviceFormMessage.textContent = "";
+        requiredElement("#device-name", HTMLInputElement).focus();
+    });
+    checkTypeInput.addEventListener("change", updateHttpFields);
+    cancelDeviceButton.addEventListener("click", () => {
+        createForm.reset();
+        updateHttpFields();
+        deviceFormMessage.textContent = "";
+        deviceFormMessage.classList.remove("success-message");
+        createForm.hidden = true;
+    });
+    createForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        deviceFormMessage.textContent = "";
+        deviceFormMessage.classList.remove("success-message");
+        isCreating = true;
+        updateControls();
+
+        try {
+            await request("/api/devices", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(toDeviceCreatePayload(new FormData(createForm)))
+            });
+            createForm.reset();
+            updateHttpFields();
+            deviceFormMessage.classList.add("success-message");
+            deviceFormMessage.textContent = "Dispositivo cadastrado com sucesso.";
+            await loadPage(0);
+        } catch (error) {
+            if (error instanceof ApiError && error.status === 401) {
+                return;
+            }
+            deviceFormMessage.textContent = deviceCreationErrorMessage(error);
+        } finally {
+            isCreating = false;
+            updateControls();
+        }
+    });
+    updateHttpFields();
 
     startDevicesPage = () => loadPage(0);
     clearDevicesPage = () => {
@@ -185,6 +315,11 @@ export function initializeDevicesPage() {
         table.hidden = true;
         emptyState.textContent = "";
         emptyState.hidden = true;
+        createForm.reset();
+        createForm.hidden = true;
+        deviceFormMessage.textContent = "";
+        deviceFormMessage.classList.remove("success-message");
+        updateHttpFields();
         updateControls();
     };
 

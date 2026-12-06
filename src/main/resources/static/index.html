@@ -58,8 +58,76 @@
                         Resultado da última verificação nas últimas 24 horas.
                     </p>
                 </div>
-                <button id="refresh-devices-button" type="button">Atualizar</button>
+                <div class="device-actions">
+                    <button id="add-device-button" class="secondary-button"
+                            type="button" hidden>Cadastrar dispositivo</button>
+                    <button id="refresh-devices-button" type="button">Atualizar</button>
+                </div>
             </header>
+
+            <form id="device-create-form" class="device-form" hidden>
+                <h3>Cadastrar dispositivo</h3>
+                <div class="device-form-fields">
+                    <div>
+                        <label for="device-name">Nome</label>
+                        <input id="device-name" name="name" type="text"
+                               maxlength="255" required>
+                    </div>
+                    <div>
+                        <label for="device-host">Endereço</label>
+                        <input id="device-host" name="host" type="text"
+                               maxlength="255" required>
+                    </div>
+                    <div>
+                        <label for="device-type">Tipo</label>
+                        <select id="device-type" name="type" required>
+                            <option value="ROUTER">Roteador</option>
+                            <option value="SWITCH">Switch</option>
+                            <option value="SERVER">Servidor</option>
+                            <option value="SITE">Site</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="device-check-type">Verificação</label>
+                        <select id="device-check-type" name="checkType" required>
+                            <option value="TCP">TCP</option>
+                            <option value="HTTP">HTTP</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="device-port">Porta</label>
+                        <input id="device-port" name="port" type="number"
+                               min="1" max="65535" value="443" required>
+                    </div>
+                    <div>
+                        <label for="device-interval">Intervalo (segundos)</label>
+                        <input id="device-interval" name="intervalSeconds"
+                               type="number" min="10" value="60" required>
+                    </div>
+                    <div>
+                        <label for="device-timeout">Tempo limite (ms)</label>
+                        <input id="device-timeout" name="timeoutMs" type="number"
+                               min="100" max="10000" value="3000" required>
+                    </div>
+                    <div id="device-http-fields" hidden>
+                        <label for="device-http-path">Caminho HTTP</label>
+                        <input id="device-http-path" name="httpPath" type="text"
+                               maxlength="2048">
+                        <label for="device-expected-status">Status esperado</label>
+                        <input id="device-expected-status" name="expectedStatus"
+                               type="number" min="100" max="599">
+                    </div>
+                </div>
+                <p id="device-form-message" class="message" role="status"
+                   aria-live="polite"></p>
+                <div class="device-form-actions">
+                    <button id="submit-device-button" type="submit">
+                        Salvar dispositivo
+                    </button>
+                    <button id="cancel-device-button" class="secondary-button"
+                            type="button">Cancelar</button>
+                </div>
+            </form>
 
             <p id="devices-message" class="message" role="status" aria-live="polite"></p>
 

@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+    deviceCreationErrorMessage,
     recentChecksPeriod,
+    toDeviceCreatePayload,
     toDeviceRow
 } from "../../main/resources/static/js/devices.js";
+import { ApiError } from "../../main/resources/static/js/api.js";
 
 test("uses exactly the 24 hours ending at the request time", () => {
     const now = new Date("2026-12-06T14:00:00.000Z");
@@ -50,5 +53,73 @@ test("rejects malformed device and check data", () => {
             [{ success: true, latencyMs: Number.NaN }]
         ),
         /verificação inválida/
+    );
+});
+
+test("sends null HTTP-only fields for a TCP device", () => {
+    const values = new Map([
+        ["name", " Core router "],
+        ["host", " 192.0.2.10 "],
+        ["type", "ROUTER"],
+        ["checkType", "TCP"],
+        ["port", "443"],
+        ["httpPath", ""],
+        ["expectedStatus", ""],
+        ["intervalSeconds", "60"],
+        ["timeoutMs", "3000"]
+    ]);
+
+    assert.deepEqual(toDeviceCreatePayload(values), {
+        name: "Core router",
+        host: "192.0.2.10",
+        type: "ROUTER",
+        checkType: "TCP",
+        port: 443,
+        httpPath: null,
+        expectedStatus: null,
+        intervalSeconds: 60,
+        timeoutMs: 3000
+    });
+});
+
+test("includes HTTP path and optional expected status for an HTTP device", () => {
+    const values = new Map([
+        ["name", "Public site"],
+        ["host", "192.0.2.20"],
+        ["type", "SITE"],
+        ["checkType", "HTTP"],
+        ["port", "443"],
+        ["httpPath", "/health"],
+        ["expectedStatus", ""],
+        ["intervalSeconds", "30"],
+        ["timeoutMs", "1000"]
+    ]);
+
+    const payload = toDeviceCreatePayload(values);
+
+    assert.equal(payload.httpPath, "/health");
+    assert.equal(payload.expectedStatus, null);
+});
+
+test("shows validation and allowed-network reasons without discarding the form", () => {
+    const error = new ApiError(400, "Um ou mais campos do dispositivo são inválidos", {
+        fieldErrors: {
+            host: ["O endereço não está na lista de CIDRs permitidos"],
+            name: ["O nome não pode estar vazio"]
+        }
+    });
+
+    assert.equal(
+        deviceCreationErrorMessage(error),
+        "O endereço não está na lista de CIDRs permitidos. O nome não pode estar vazio"
+    );
+});
+
+test("shows the API conflict message for a duplicate device name", () => {
+    const error = new ApiError(409, "Já existe um dispositivo com esse nome");
+
+    assert.equal(
+        deviceCreationErrorMessage(error),
+        "Já existe um dispositivo com esse nome"
     );
 });

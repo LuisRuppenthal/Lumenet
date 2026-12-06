@@ -174,3 +174,23 @@ traceability:
     tasks: ["T-28"]
     files: []
     status: "broken"
+  - requirement: "RF-16"
+    plan_items: ["Interface web: quatro telas e cadastro de dispositivo"]
+    tasks: ["T-31", "T-32", "T-33", "T-34", "T-35", "T-36", "T-37", "T-38", "T-39"]
+    files: []
+    status: "broken"
+  - requirement: "RN-21"
+    plan_items: ["Interface web: autorização de cadastro delegada à API"]
+    tasks: ["T-38"]
+    files: []
+    status: "broken"
+  - requirement: "RF-17"
+    plan_items: ["Interface web: descoberta secundária e opcional de dispositivos"]
+    tasks: ["T-39"]
+    files: []
+    status: "broken"
+  - requirement: "RN-22"
+    plan_items: ["Descoberta limitada aos CIDRs e confirmação explícita"]
+    tasks: ["T-39"]
+    files: []
+    status: "broken"
