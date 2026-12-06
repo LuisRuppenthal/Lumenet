@@ -3,12 +3,15 @@ import { test } from "node:test";
 
 import {
     renderDevices,
-    renderIncidentLogs
+    renderIncidentLogs,
+    renderTargetCidrs,
+    renderTargetPolicyAudit
 } from "../../main/resources/static/js/render.js";
 
 class ElementStub {
     constructor() {
         this.children = [];
+        this.dataset = {};
         this.hidden = false;
         this.textContent = "";
     }
@@ -75,5 +78,34 @@ test("renders a hostile log source as text", () => {
         }]);
 
         assert.equal(tableBody.children[0].children[1].textContent, hostileSource);
+    });
+});
+
+test("renders CIDR and audit data from the API as text", () => {
+    withDocument(() => {
+        const cidrTable = new ElementStub();
+        const cidrBody = new ElementStub();
+        const cidrEmpty = new ElementStub();
+        const hostileValue = "<img src=x onerror=alert(1)>";
+
+        renderTargetCidrs(cidrTable, cidrBody, cidrEmpty, [{
+            id: "cidr-1",
+            cidr: hostileValue,
+            addressCount: "256",
+            actor: "admin"
+        }]);
+        assert.equal(cidrBody.children[0].children[0].textContent, hostileValue);
+
+        const auditTable = new ElementStub();
+        const auditBody = new ElementStub();
+        const auditEmpty = new ElementStub();
+        renderTargetPolicyAudit(auditTable, auditBody, auditEmpty, [{
+            changedAtUtc: "2026-12-06T14:00:00Z",
+            cidr: hostileValue,
+            action: "ADD",
+            actor: hostileValue
+        }]);
+        assert.equal(auditBody.children[0].children[1].textContent, hostileValue);
+        assert.equal(auditBody.children[0].children[3].textContent, hostileValue);
     });
 });

@@ -48,6 +48,10 @@
                     type="button" aria-pressed="false">Incidentes</button>
             <button id="dashboard-nav-button" class="secondary-button"
                     type="button" aria-pressed="false">Painel</button>
+            <button id="target-policy-nav-button" class="secondary-button"
+                    type="button" aria-pressed="false" hidden>
+                Administração de CIDRs
+            </button>
         </nav>
 
         <section id="devices-view" aria-labelledby="devices-title">
@@ -298,6 +302,87 @@
                             type="button">Anterior</button>
                     <span id="denials-page-label" aria-live="polite"></span>
                     <button id="next-denials-page" class="secondary-button"
+                            type="button">Próxima</button>
+                </nav>
+            </section>
+        </section>
+
+        <section id="target-policy-view" aria-labelledby="target-policy-title"
+                 hidden>
+            <header class="devices-header">
+                <div>
+                    <h2 id="target-policy-title">Administração de CIDRs</h2>
+                    <p class="description">
+                        Gerencie as redes autorizadas e consulte o histórico de alterações.
+                    </p>
+                </div>
+                <button id="refresh-target-policy-button" type="button">
+                    Atualizar
+                </button>
+            </header>
+
+            <form id="target-cidr-form" class="device-form">
+                <h3>Adicionar rede autorizada</h3>
+                <label for="target-cidr-input">Rede CIDR</label>
+                <input id="target-cidr-input" name="cidr" type="text"
+                       maxlength="64" placeholder="192.0.2.0/24" required>
+                <p id="target-cidr-preview" class="description" aria-live="polite"></p>
+                <p id="target-cidr-form-message" class="message" role="status"
+                   aria-live="polite"></p>
+                <div class="device-form-actions">
+                    <button id="submit-target-cidr-button" type="submit">
+                        Adicionar CIDR
+                    </button>
+                </div>
+            </form>
+
+            <p id="target-cidrs-message" class="message" role="status"
+               aria-live="polite"></p>
+            <div class="table-wrapper">
+                <table id="target-cidrs-table" hidden>
+                    <thead>
+                    <tr>
+                        <th scope="col">Rede CIDR</th>
+                        <th scope="col">Endereços</th>
+                        <th scope="col">Adicionado por</th>
+                        <th scope="col">Ação</th>
+                    </tr>
+                    </thead>
+                    <tbody id="target-cidrs-table-body"></tbody>
+                </table>
+                <p id="target-cidrs-empty" class="empty-state" hidden></p>
+            </div>
+            <nav class="pagination" aria-label="Paginação dos CIDRs autorizados">
+                <button id="previous-target-cidrs-page" class="secondary-button"
+                        type="button">Anterior</button>
+                <span id="target-cidrs-page-label" aria-live="polite"></span>
+                <button id="next-target-cidrs-page" class="secondary-button"
+                        type="button">Próxima</button>
+            </nav>
+
+            <section class="dashboard-metric" aria-labelledby="target-audit-title">
+                <h3 id="target-audit-title">Histórico de alterações</h3>
+                <p id="target-audit-message" class="message" role="status"
+                   aria-live="polite"></p>
+                <div class="table-wrapper">
+                    <table id="target-audit-table" hidden>
+                        <thead>
+                        <tr>
+                            <th scope="col">Data/hora (UTC)</th>
+                            <th scope="col">Rede CIDR</th>
+                            <th scope="col">Ação</th>
+                            <th scope="col">Ator</th>
+                        </tr>
+                        </thead>
+                        <tbody id="target-audit-table-body"></tbody>
+                    </table>
+                    <p id="target-audit-empty" class="empty-state" hidden></p>
+                </div>
+                <nav class="pagination" aria-label="Paginação da auditoria de CIDRs">
+                    <button id="previous-target-audit-page" class="secondary-button"
+                            type="button">Anterior</button>
+                    <span id="target-audit-page-label" aria-live="polite"></span>
+                    <button id="next-target-audit-page" class="secondary-button"
                             type="button">Próxima</button>
                 </nav>
             </section>

@@ -194,6 +194,70 @@ export function renderIncidentLogs(table, tableBody, emptyState, logs) {
     }
 }
 
+export function renderTargetCidrs(table, tableBody, emptyState, cidrs) {
+    tableBody.replaceChildren();
+
+    if (cidrs.length === 0) {
+        table.hidden = true;
+        emptyState.textContent = "Nenhum CIDR autorizado.";
+        emptyState.hidden = false;
+        return;
+    }
+
+    emptyState.textContent = "";
+    emptyState.hidden = true;
+    table.hidden = false;
+
+    for (const cidr of cidrs) {
+        const row = document.createElement("tr");
+        for (const value of [cidr.cidr, cidr.addressCount, cidr.actor]) {
+            const cell = document.createElement("td");
+            cell.textContent = value;
+            row.append(cell);
+        }
+        const actionCell = document.createElement("td");
+        const removeButton = document.createElement("button");
+        removeButton.className = "secondary-button";
+        removeButton.type = "button";
+        removeButton.dataset.removeCidrId = cidr.id;
+        removeButton.textContent = "Remover";
+        actionCell.className = "target-cidr-row-actions";
+        actionCell.append(removeButton);
+        row.append(actionCell);
+        tableBody.append(row);
+    }
+}
+
+export function renderTargetPolicyAudit(table, tableBody, emptyState, audits) {
+    tableBody.replaceChildren();
+
+    if (audits.length === 0) {
+        table.hidden = true;
+        emptyState.textContent = "Nenhuma alteração registrada.";
+        emptyState.hidden = false;
+        return;
+    }
+
+    emptyState.textContent = "";
+    emptyState.hidden = true;
+    table.hidden = false;
+
+    for (const audit of audits) {
+        const row = document.createElement("tr");
+        for (const value of [
+            audit.changedAtUtc,
+            audit.cidr,
+            audit.action,
+            audit.actor
+        ]) {
+            const cell = document.createElement("td");
+            cell.textContent = value;
+            row.append(cell);
+        }
+        tableBody.append(row);
+    }
+}
+
 function renderDashboardTable(table, tableBody, emptyState, rows, columns, label) {
     tableBody.replaceChildren();
 

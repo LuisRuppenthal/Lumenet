@@ -1,4 +1,4 @@
-import { ApiError, login, logout } from "./api.js";
+import { ApiError, hasRole, login, logout } from "./api.js";
 import {
     initializeDevicesPage,
     resetDevicesPage
@@ -11,6 +11,10 @@ import {
     initializeDashboardPage,
     resetDashboardPage
 } from "./dashboard.js";
+import {
+    initializeTargetPolicyPage,
+    resetTargetPolicyPage
+} from "./target-policy.js";
 
 const loginPanel = document.querySelector("#login-panel");
 const form = document.querySelector("#login-form");
@@ -23,9 +27,13 @@ const logoutButton = document.querySelector("#logout-button");
 const devicesView = document.querySelector("#devices-view");
 const incidentsView = document.querySelector("#incidents-view");
 const dashboardView = document.querySelector("#dashboard-view");
+const targetPolicyView = document.querySelector("#target-policy-view");
 const devicesNavigation = document.querySelector("#devices-nav-button");
 const incidentsNavigation = document.querySelector("#incidents-nav-button");
 const dashboardNavigation = document.querySelector("#dashboard-nav-button");
+const targetPolicyNavigation = document.querySelector(
+    "#target-policy-nav-button"
+);
 
 if (!(loginPanel instanceof HTMLElement)
         || !(form instanceof HTMLFormElement)
@@ -38,26 +46,40 @@ if (!(loginPanel instanceof HTMLElement)
         || !(devicesView instanceof HTMLElement)
         || !(incidentsView instanceof HTMLElement)
         || !(dashboardView instanceof HTMLElement)
+        || !(targetPolicyView instanceof HTMLElement)
         || !(devicesNavigation instanceof HTMLButtonElement)
         || !(incidentsNavigation instanceof HTMLButtonElement)
-        || !(dashboardNavigation instanceof HTMLButtonElement)) {
+        || !(dashboardNavigation instanceof HTMLButtonElement)
+        || !(targetPolicyNavigation instanceof HTMLButtonElement)) {
     throw new Error("A página de login está incompleta.");
 }
 
 function showView(view) {
+    if (view === "target-policy" && !hasRole("ADMIN")) {
+        view = "devices";
+    }
+    const showTargetPolicy = view === "target-policy" && hasRole("ADMIN");
     const showDevices = view === "devices";
     const showIncidents = view === "incidents";
+    targetPolicyView.hidden = !showTargetPolicy;
     devicesView.hidden = !showDevices;
     incidentsView.hidden = !showIncidents;
-    dashboardView.hidden = showDevices || showIncidents;
+    dashboardView.hidden = showDevices || showIncidents || showTargetPolicy;
     devicesNavigation.setAttribute("aria-pressed", String(showDevices));
     incidentsNavigation.setAttribute("aria-pressed", String(showIncidents));
     dashboardNavigation.setAttribute(
         "aria-pressed",
-        String(!showDevices && !showIncidents)
+        String(!showDevices && !showIncidents && !showTargetPolicy)
+    );
+    targetPolicyNavigation.hidden = !hasRole("ADMIN");
+    targetPolicyNavigation.setAttribute(
+        "aria-pressed",
+        String(showTargetPolicy)
     );
 
-    if (showDevices) {
+    if (showTargetPolicy) {
+        initializeTargetPolicyPage();
+    } else if (showDevices) {
         initializeDevicesPage();
     } else if (showIncidents) {
         initializeIncidentsPage();
@@ -69,6 +91,7 @@ function showView(view) {
 devicesNavigation.addEventListener("click", () => showView("devices"));
 incidentsNavigation.addEventListener("click", () => showView("incidents"));
 dashboardNavigation.addEventListener("click", () => showView("dashboard"));
+targetPolicyNavigation.addEventListener("click", () => showView("target-policy"));
 
 form.addEventListener("submit", async event => {
     event.preventDefault();
@@ -100,6 +123,7 @@ logoutButton.addEventListener("click", () => {
     resetDevicesPage();
     resetIncidentsPage();
     resetDashboardPage();
+    resetTargetPolicyPage();
     authenticatedPanel.hidden = true;
     loginPanel.hidden = false;
     message.textContent = "";
@@ -110,6 +134,7 @@ window.addEventListener("auth-expired", () => {
     resetDevicesPage();
     resetIncidentsPage();
     resetDashboardPage();
+    resetTargetPolicyPage();
     authenticatedPanel.hidden = true;
     loginPanel.hidden = false;
     passwordInput.value = "";

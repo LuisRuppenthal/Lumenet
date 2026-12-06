@@ -68,6 +68,12 @@ class WebInterfaceIntegrationTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(
                         "/js/login.js"
+                )))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "target-policy-nav-button"
+                )))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "target-cidr-form"
                 )));
 
         mockMvc.perform(get("/css/app.css"))
@@ -104,6 +110,11 @@ class WebInterfaceIntegrationTest {
                 .andExpect(content().contentTypeCompatibleWith(
                         "text/javascript"
                 ));
+        mockMvc.perform(get("/js/target-policy.js"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(
+                        "text/javascript"
+                ));
     }
 
     @Test
@@ -111,7 +122,7 @@ class WebInterfaceIntegrationTest {
         for (String path : List.of(
                 "/", "/index.html", "/css/app.css", "/js/api.js", "/js/login.js",
                 "/js/devices.js", "/js/incidents.js", "/js/dashboard.js",
-                "/js/render.js"
+                "/js/render.js", "/js/target-policy.js"
         )) {
             mockMvc.perform(get(path))
                     .andExpect(status().isOk())

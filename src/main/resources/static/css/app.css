@@ -73,6 +73,12 @@ body {
     background: #f8fafc;
 }
 
+.target-cidr-row-actions button {
+    width: auto;
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+}
+
 .device-form h3 {
     margin: 0 0 0.5rem;
     font-size: 1.05rem;
