@@ -21,9 +21,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class DeviceController {
 
     private final DeviceService deviceService;
+    private final DeviceDiscoveryService deviceDiscoveryService;
 
-    public DeviceController(DeviceService deviceService) {
+    public DeviceController(
+            DeviceService deviceService,
+            DeviceDiscoveryService deviceDiscoveryService
+    ) {
         this.deviceService = deviceService;
+        this.deviceDiscoveryService = deviceDiscoveryService;
     }
 
     @PostMapping
@@ -31,6 +36,18 @@ public class DeviceController {
         Device device = deviceService.create(request);
         URI location = Objects.requireNonNull(URI.create("/api/devices/" + device.getId()));
         return ResponseEntity.created(location).body(DeviceResponse.from(device));
+    }
+
+    @GetMapping("/discovery/status")
+    public DeviceDiscoveryStatusResponse getDiscoveryStatus() {
+        return deviceDiscoveryService.status();
+    }
+
+    @PostMapping("/discovery")
+    public DeviceDiscoveryResponse discover(
+            @RequestBody DeviceDiscoveryRequest request
+    ) {
+        return deviceDiscoveryService.discover(request == null ? null : request.cidr());
     }
 
     @GetMapping("/{id}")

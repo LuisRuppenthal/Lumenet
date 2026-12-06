@@ -103,6 +103,20 @@ body {
     justify-content: flex-end;
 }
 
+.discovery-candidates {
+    display: grid;
+    gap: 0.5rem;
+    margin: 1rem 0;
+    padding: 0;
+    list-style: none;
+}
+
+.discovery-candidates button {
+    width: auto;
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+}
+
 .success-message {
     color: #067647;
 }

@@ -56,6 +56,28 @@ public class DeviceExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(DeviceDiscoveryException.class)
+    public ProblemDetail handleDiscovery(DeviceDiscoveryException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                exception.getMessage()
+        );
+        problem.setTitle("Dados inválidos");
+        return problem;
+    }
+
+    @ExceptionHandler(DeviceDiscoveryInProgressException.class)
+    public ProblemDetail handleDiscoveryInProgress(
+            DeviceDiscoveryInProgressException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                exception.getMessage()
+        );
+        problem.setTitle("Conflito");
+        return problem;
+    }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ProblemDetail handleUnreadableRequest(HttpMessageNotReadableException exception) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(

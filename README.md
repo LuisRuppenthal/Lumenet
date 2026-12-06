@@ -35,6 +35,7 @@ consulta de dispositivos, incidentes e métricas.
 - Métricas de disponibilidade, instabilidade e negações por incidente.
 - Autenticação JWT com perfis `ADMIN` e `READER`.
 - Política de rede que permite monitorar somente CIDRs explicitamente aprovados.
+- Descoberta opcional de candidatos por sonda de alcance em uma única rede autorizada.
 
 ## Arquitetura
 
@@ -209,6 +210,18 @@ duplicado e endereço fora dos CIDRs permitidos sem apagar os dados informados.
 Após o cadastro, a lista é atualizada. Usuários `READER` não veem a ação, e a
 API também impede o cadastro para esse perfil.
 
+A descoberta é uma ação secundária disponível apenas para `ADMIN` e nunca é
+executada ao abrir a tela. Ela testa alcance somente na rede informada, sem
+varredura de portas, e exige que a rede esteja integralmente contida em um CIDR de
+`LUMENET_ALLOWED_TARGET_CIDRS`. Cada execução aceita no máximo 256 endereços,
+dura no máximo 5 segundos, usa até 32 sondagens simultâneas e limita cada
+sondagem a 250 ms. Redes fora da política ou acima desses limites são
+recusadas. Os candidatos são apenas apresentados: nenhum dispositivo é salvo
+nem verificado periodicamente até que o administrador escolha um endereço e
+confirme o cadastro manual. O cadastro valida novamente o endereço. Sem CIDRs
+autorizados configurados, a ação fica indisponível e a interface informa o
+motivo.
+
 O token é mantido somente na memória da página. Ao recarregar, um novo login é
 necessário.
 
@@ -220,6 +233,8 @@ necessário.
 |---|---|---|
 | Login | `POST /api/auth/login` | Público |
 | Dispositivos | `GET, POST /api/devices` | `GET`: ambos; `POST`: `ADMIN` |
+| Disponibilidade da descoberta | `GET /api/devices/discovery/status` | Ambos |
+| Descoberta de candidatos | `POST /api/devices/discovery` | `ADMIN` |
 | Dispositivo | `GET, PUT, DELETE /api/devices/{id}` | `GET`: ambos; `PUT/DELETE`: `ADMIN` |
 | Histórico | `GET /api/devices/{deviceId}/checks?from=&to=` | Ambos |
 | Incidentes | `GET /api/incidents?status=OPEN|CLOSED` | Ambos |
@@ -260,6 +275,24 @@ Valores aceitos:
 
 Para HTTP, informe `httpPath` e, opcionalmente, `expectedStatus` entre 100 e
 599. O host também precisa ser aprovado pela política de CIDRs.
+
+### Descoberta de candidatos
+
+Consulte `GET /api/devices/discovery/status` para saber se há CIDRs
+autorizados configurados (`configured`). Para iniciar uma execução explícita,
+envie um CIDR para `POST /api/devices/discovery`:
+
+```json
+{"cidr":"192.168.1.0/24"}
+```
+
+A resposta contém `candidates`, uma lista de objetos com `host`. Somente endereços que responderem à sonda de alcance e passarem novamente
+pela política de alvos são incluídos. A execução é limitada a 256 endereços e 5 segundos, com
+até 32 sondagens concorrentes e timeout de 250 ms por sonda. CIDRs fora de
+uma única rede autorizada ou acima dos limites são recusados. A resposta não
+cria dispositivos; escolha um candidato para preencher o endereço do
+formulário manual e confirme o cadastro para que `POST /api/devices` aplique
+novamente a política de alvos.
 
 ### Ingestão de logs
 
@@ -308,6 +341,9 @@ das mensagens de commit.
 - Respostas da interface incluem cabeçalhos de segurança, incluindo CSP.
 - A política de alvos recusa endereços de metadados e redes link-local, além de
   validar o host contra `LUMENET_ALLOWED_TARGET_CIDRS`.
+- A descoberta de rede é explícita, exclusiva de `ADMIN` e limitada a uma
+  sonda de alcance, 256 endereços e 5 segundos por execução; não varre portas nem cadastra
+  candidatos automaticamente.
 - Uma linha excedente de ingestão é rejeitada com HTTP 413 antes da validação.
 
 ## Autor

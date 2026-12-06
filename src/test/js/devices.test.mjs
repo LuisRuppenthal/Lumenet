@@ -3,7 +3,10 @@ import { test } from "node:test";
 
 import {
     deviceCreationErrorMessage,
+    discoveryCandidateHosts,
+    discoveryErrorMessage,
     recentChecksPeriod,
+    selectDiscoveryCandidate,
     toDeviceCreatePayload,
     toDeviceRow
 } from "../../main/resources/static/js/devices.js";
@@ -121,5 +124,34 @@ test("shows the API conflict message for a duplicate device name", () => {
     assert.equal(
         deviceCreationErrorMessage(error),
         "Já existe um dispositivo com esse nome"
+    );
+});
+
+test("validates candidate responses and selects a candidate for manual registration", () => {
+    const hosts = discoveryCandidateHosts({
+        candidates: [{ host: "192.0.2.10" }, { host: "192.0.2.11" }]
+    });
+    const hostInput = { value: "" };
+    const createForm = { hidden: true };
+
+    selectDiscoveryCandidate(hosts[1], hostInput, createForm);
+
+    assert.equal(hostInput.value, "192.0.2.11");
+    assert.equal(createForm.hidden, false);
+    assert.throws(
+        () => discoveryCandidateHosts({ candidates: [{ host: 10 }] }),
+        /candidato inválido/
+    );
+});
+
+test("shows the API reason when discovery is rejected", () => {
+    const error = new ApiError(
+        400,
+        "A rede informada não está integralmente contida em um CIDR autorizado"
+    );
+
+    assert.equal(
+        discoveryErrorMessage(error),
+        "A rede informada não está integralmente contida em um CIDR autorizado"
     );
 });

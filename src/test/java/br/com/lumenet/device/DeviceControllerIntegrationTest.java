@@ -102,12 +102,48 @@ class DeviceControllerIntegrationTest {
         JwtTestSupport.withoutToken(webApplicationContext)
                 .perform(get("/api/devices"))
                 .andExpect(status().isUnauthorized());
+        JwtTestSupport.withoutToken(webApplicationContext)
+                .perform(post("/api/devices/discovery")
+                        .contentType(JSON_MEDIA_TYPE)
+                        .content("{\"cidr\":\"192.0.2.0/30\"}"))
+                .andExpect(status().isUnauthorized());
 
         JwtTestSupport.withRoleToken(webApplicationContext, jwtTokenService, AppUserRole.READER)
                 .perform(post("/api/devices")
                         .contentType(JSON_MEDIA_TYPE)
                         .content(validDeviceJson("Reader device")))
                 .andExpect(status().isForbidden());
+        JwtTestSupport.withRoleToken(webApplicationContext, jwtTokenService, AppUserRole.READER)
+                .perform(post("/api/devices/discovery")
+                        .contentType(JSON_MEDIA_TYPE)
+                        .content("{\"cidr\":\"192.0.2.0/30\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void discoversCandidatesOnlyAfterAnAdministratorRequest() throws Exception {
+        mockMvc.perform(get("/api/devices/discovery/status"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.configured").value(true));
+
+        mockMvc.perform(post("/api/devices/discovery")
+                        .contentType(JSON_MEDIA_TYPE)
+                        .content("{\"cidr\":\"192.0.2.0/30\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.candidates").isArray());
+
+        org.junit.jupiter.api.Assertions.assertEquals(0, deviceRepository.count());
+    }
+
+    @Test
+    void rejectsDiscoveryNetworksExceedingTheFixedAddressLimit() throws Exception {
+        mockMvc.perform(post("/api/devices/discovery")
+                        .contentType(JSON_MEDIA_TYPE)
+                        .content("{\"cidr\":\"192.0.2.0/23\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value(
+                        "A rede excede o limite de 256 endereços por descoberta"
+                ));
     }
 
     @Test

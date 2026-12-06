@@ -61,9 +61,14 @@
                 <div class="device-actions">
                     <button id="add-device-button" class="secondary-button"
                             type="button" hidden>Cadastrar dispositivo</button>
+                    <button id="discover-devices-button" class="secondary-button"
+                            type="button" hidden>Descobrir candidatos</button>
                     <button id="refresh-devices-button" type="button">Atualizar</button>
                 </div>
             </header>
+
+            <p id="device-discovery-availability" class="message" role="status"
+               aria-live="polite" hidden></p>
 
             <form id="device-create-form" class="device-form" hidden>
                 <h3>Cadastrar dispositivo</h3>
@@ -126,6 +131,29 @@
                     </button>
                     <button id="cancel-device-button" class="secondary-button"
                             type="button">Cancelar</button>
+                </div>
+            </form>
+
+            <form id="device-discovery-form" class="device-form" hidden>
+                <h3>Descobrir candidatos</h3>
+                <p class="description">
+                    Informe uma rede autorizada. A descoberta testa alcance sem
+                    varrer portas: até 256 endereços, 32 sondagens simultâneas,
+                    250 ms por endereço e no máximo 5 segundos por execução.
+                </p>
+                <label for="device-discovery-cidr">Rede CIDR</label>
+                <input id="device-discovery-cidr" name="cidr" type="text"
+                       maxlength="64" placeholder="192.168.1.0/24" required>
+                <p id="device-discovery-message" class="message" role="status"
+                   aria-live="polite"></p>
+                <ul id="device-discovery-candidates" class="discovery-candidates"
+                    aria-label="Candidatos encontrados" hidden></ul>
+                <div class="device-form-actions">
+                    <button id="submit-device-discovery-button" type="submit">
+                        Iniciar descoberta
+                    </button>
+                    <button id="cancel-device-discovery-button"
+                            class="secondary-button" type="button">Fechar</button>
                 </div>
             </form>
 

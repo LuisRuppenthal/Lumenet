@@ -1,0 +1,150 @@
+package br.com.lumenet.device;
+
+import java.io.IOException;
+import java.net.InetAddress;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class DeviceDiscoveryServiceTest {
+
+    @Test
+    void returnsReachableCandidatesWithoutPersistingDevices() {
+        DeviceDiscoveryService service = new DeviceDiscoveryService(
+                new AllowedTargetPolicy(List.of("192.0.2.0/24"), false),
+                (address, timeout) -> address.getHostAddress().endsWith(".1")
+        );
+
+        DeviceDiscoveryResponse result = service.discover("192.0.2.0/30");
+
+        assertEquals(
+                List.of(new DeviceDiscoveryCandidate("192.0.2.1")),
+                result.candidates()
+        );
+    }
+
+    @Test
+    void rejectsCidrOutsideConfiguredNetworksBeforeProbing() {
+        AtomicInteger probes = new AtomicInteger();
+        DeviceDiscoveryService service = new DeviceDiscoveryService(
+                new AllowedTargetPolicy(List.of("192.0.2.0/24"), false),
+                (address, timeout) -> {
+                    probes.incrementAndGet();
+                    return true;
+                }
+        );
+
+        assertThrows(
+                DeviceDiscoveryException.class,
+                () -> service.discover("198.51.100.0/30")
+        );
+        assertEquals(0, probes.get());
+    }
+
+    @Test
+    void rejectsInvalidAndOversizedNetworksBeforeProbing() {
+        AtomicInteger probes = new AtomicInteger();
+        DeviceDiscoveryService service = new DeviceDiscoveryService(
+                new AllowedTargetPolicy(List.of("192.0.2.0/22"), false),
+                (address, timeout) -> {
+                    probes.incrementAndGet();
+                    return true;
+                }
+        );
+
+        assertThrows(DeviceDiscoveryException.class,
+                () -> service.discover("example.com/24"));
+        assertThrows(DeviceDiscoveryException.class,
+                () -> service.discover("192.0.2.0/23"));
+        assertEquals(0, probes.get());
+    }
+
+    @Test
+    void revalidatesEveryReachableCandidateAgainstTheTargetPolicy() {
+        AtomicInteger probes = new AtomicInteger();
+        DeviceDiscoveryService service = new DeviceDiscoveryService(
+                new AllowedTargetPolicy(List.of("169.254.0.0/24"), false),
+                (address, timeout) -> {
+                    probes.incrementAndGet();
+                    return true;
+                }
+        );
+
+        assertTrue(service.discover("169.254.0.0/30").candidates().isEmpty());
+        assertEquals(0, probes.get());
+    }
+
+    @Test
+    void refusesDiscoveryWhenNoAllowedNetworkIsConfigured() {
+        DeviceDiscoveryService service = new DeviceDiscoveryService(
+                new AllowedTargetPolicy(),
+                (address, timeout) -> true
+        );
+
+        assertThrows(
+                DeviceDiscoveryException.class,
+                () -> service.discover("192.0.2.0/30")
+        );
+        assertEquals(false, service.status().configured());
+    }
+
+    @Test
+    void limitsTheNumberAndConcurrencyOfReachabilityProbes() {
+        AtomicInteger probes = new AtomicInteger();
+        AtomicInteger activeProbes = new AtomicInteger();
+        AtomicInteger maximumActiveProbes = new AtomicInteger();
+        DeviceDiscoveryService service = new DeviceDiscoveryService(
+                new AllowedTargetPolicy(List.of("192.0.2.0/24"), false),
+                (address, timeout) -> {
+                    assertEquals(DeviceDiscoveryService.PROBE_TIMEOUT_MILLISECONDS, timeout);
+                    probes.incrementAndGet();
+                    int active = activeProbes.incrementAndGet();
+                    maximumActiveProbes.accumulateAndGet(active, Math::max);
+                    try {
+                        Thread.sleep(5);
+                        return true;
+                    } catch (InterruptedException exception) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("Sonda interrompida", exception);
+                    } finally {
+                        activeProbes.decrementAndGet();
+                    }
+                }
+        );
+
+        DeviceDiscoveryResponse result = service.discover("192.0.2.0/24");
+
+        assertEquals(DeviceDiscoveryService.MAX_ADDRESSES, probes.get());
+        assertTrue(maximumActiveProbes.get() <= DeviceDiscoveryService.MAX_CONCURRENT_PROBES);
+        assertEquals(DeviceDiscoveryService.MAX_ADDRESSES, result.candidates().size());
+    }
+
+    @Test
+    void stopsWaitingWhenTheExecutionDeadlineExpires() {
+        DeviceDiscoveryService service = new DeviceDiscoveryService(
+                new AllowedTargetPolicy(List.of("192.0.2.0/24"), false),
+                (address, timeout) -> {
+                    try {
+                        Thread.sleep(5_000);
+                        return true;
+                    } catch (InterruptedException exception) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("Sonda interrompida", exception);
+                    }
+                },
+                Duration.ofMillis(100)
+        );
+        long startedAt = System.nanoTime();
+
+        assertTrue(service.discover("192.0.2.0/24").candidates().isEmpty());
+
+        assertTrue(Duration.ofNanos(System.nanoTime() - startedAt)
+                .compareTo(Duration.ofSeconds(1)) < 0);
+    }
+}

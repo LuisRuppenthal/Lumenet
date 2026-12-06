@@ -22,7 +22,7 @@ public final class AllowedTargetPolicy {
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 0x54
     };
 
-    private final List<Cidr> allowedCidrs;
+    private final List<CidrRange> allowedCidrs;
     private final boolean allowLoopback;
 
     public AllowedTargetPolicy() {
@@ -33,7 +33,7 @@ public final class AllowedTargetPolicy {
         this.allowedCidrs = new ArrayList<>();
         for (String configuredCidr : allowedCidrs) {
             for (String cidr : configuredCidr.split(",")) {
-                Cidr parsed = Cidr.parse(cidr.trim());
+                CidrRange parsed = CidrRange.parseConfigured(cidr.trim());
                 if (parsed != null) {
                     this.allowedCidrs.add(parsed);
                 }
@@ -44,6 +44,18 @@ public final class AllowedTargetPolicy {
 
     public boolean isAllowed(String host) {
         return resolveTarget(host).isAllowed();
+    }
+
+    public boolean hasAllowedCidrs() {
+        return !allowedCidrs.isEmpty();
+    }
+
+    public boolean isCidrContainedInAllowedNetwork(String value) {
+        CidrRange requested = CidrRange.parseLiteral(value);
+        if (requested == null) {
+            return false;
+        }
+        return allowedCidrs.stream().anyMatch(allowed -> allowed.contains(requested));
     }
 
     public String rejectionReason(String host) {
@@ -115,10 +127,7 @@ public final class AllowedTargetPolicy {
     }
 
     private boolean isInAllowedCidrs(InetAddress address) {
-        if (allowedCidrs.isEmpty()) {
-            return false;
-        }
-        for (Cidr cidr : allowedCidrs) {
+        for (CidrRange cidr : allowedCidrs) {
             if (cidr.contains(address)) {
                 return true;
             }
@@ -159,50 +168,4 @@ public final class AllowedTargetPolicy {
         return false;
     }
 
-    private record Cidr(byte[] network, int prefixLength, boolean ipv6) {
-
-        private static Cidr parse(String value) {
-            if (value == null || value.isBlank()) {
-                return null;
-            }
-            try {
-                String[] parts = value.split("/");
-                InetAddress address = InetAddress.getByName(parts[0].trim());
-                int prefixLength = parts.length == 2
-                        ? Integer.parseInt(parts[1].trim())
-                        : address.getAddress().length * 8;
-                if (prefixLength < 0 || prefixLength > address.getAddress().length * 8) {
-                    return null;
-                }
-                return new Cidr(mask(address.getAddress(), prefixLength),
-                        prefixLength, address instanceof Inet6Address);
-            } catch (Exception exception) {
-                return null;
-            }
-        }
-
-        private boolean contains(InetAddress address) {
-            if (ipv6 != (address instanceof Inet6Address)) {
-                return false;
-            }
-            byte[] candidate = mask(address.getAddress(), prefixLength);
-            return Arrays.equals(network, candidate);
-        }
-
-        private static byte[] mask(byte[] address, int prefixLength) {
-            byte[] masked = address.clone();
-            int remaining = prefixLength;
-            for (int index = 0; index < masked.length; index++) {
-                if (remaining >= 8) {
-                    remaining -= 8;
-                } else if (remaining > 0) {
-                    masked[index] &= (byte) (0xff << (8 - remaining));
-                    remaining = 0;
-                } else {
-                    masked[index] = 0;
-                }
-            }
-            return masked;
-        }
-    }
 }

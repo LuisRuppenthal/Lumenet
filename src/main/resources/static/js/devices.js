@@ -6,6 +6,44 @@ const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
 
 let startDevicesPage;
 let clearDevicesPage;
+let startDiscoveryStatus;
+let discoveryStatusLoaded = false;
+
+export function discoveryCandidateHosts(response) {
+    if (response === null
+            || typeof response !== "object"
+            || !Array.isArray(response.candidates)) {
+        throw new Error("A resposta da API contém uma descoberta inválida.");
+    }
+
+    return response.candidates.map(candidate => {
+        if (candidate === null
+                || typeof candidate !== "object"
+                || typeof candidate.host !== "string"
+                || candidate.host.length === 0) {
+            throw new Error("A resposta da API contém um candidato inválido.");
+        }
+        return candidate.host;
+    });
+}
+
+export function selectDiscoveryCandidate(host, hostInput, createForm) {
+    hostInput.value = host;
+    createForm.hidden = false;
+}
+
+export function discoveryErrorMessage(error) {
+    if (!(error instanceof ApiError)) {
+        return "Não foi possível iniciar a descoberta. Tente novamente.";
+    }
+    if (error.status === 403) {
+        return "Seu perfil não tem permissão para descobrir dispositivos.";
+    }
+    if (error.status === 409) {
+        return "Outra descoberta está em andamento. Tente novamente em instantes.";
+    }
+    return error.message;
+}
 
 export function recentChecksPeriod(now = new Date()) {
     return {
@@ -114,14 +152,22 @@ export function initializeDevicesPage() {
         "#add-device-button",
         HTMLButtonElement
     );
+    const discoverDevicesButton = requiredElement(
+        "#discover-devices-button",
+        HTMLButtonElement
+    );
     const createForm = requiredElement("#device-create-form", HTMLFormElement);
     addDeviceButton.hidden = !hasRole("ADMIN");
+    discoverDevicesButton.hidden = !hasRole("ADMIN");
     if (addDeviceButton.hidden) {
         createForm.hidden = true;
     }
 
     if (startDevicesPage !== undefined) {
         void startDevicesPage();
+        if (!discoveryStatusLoaded) {
+            void startDiscoveryStatus();
+        }
         return;
     }
 
@@ -163,21 +209,61 @@ export function initializeDevicesPage() {
         "#cancel-device-button",
         HTMLButtonElement
     );
+    const discoveryAvailability = requiredElement(
+        "#device-discovery-availability",
+        HTMLElement
+    );
+    const discoveryForm = requiredElement(
+        "#device-discovery-form",
+        HTMLFormElement
+    );
+    const discoveryCidrInput = requiredElement(
+        "#device-discovery-cidr",
+        HTMLInputElement
+    );
+    const discoveryMessage = requiredElement(
+        "#device-discovery-message",
+        HTMLElement
+    );
+    const discoveryCandidates = requiredElement(
+        "#device-discovery-candidates",
+        HTMLUListElement
+    );
+    const submitDiscoveryButton = requiredElement(
+        "#submit-device-discovery-button",
+        HTMLButtonElement
+    );
+    const cancelDiscoveryButton = requiredElement(
+        "#cancel-device-discovery-button",
+        HTMLButtonElement
+    );
+    const deviceHostInput = requiredElement("#device-host", HTMLInputElement);
 
     let currentPage = 0;
     let nextPage = null;
     let isLoading = false;
     let isCreating = false;
     let requestGeneration = 0;
+    let discoveryStatusLoading = false;
+    let isDiscovering = false;
+    let isDiscoveryConfigured = false;
+    let discoveryGeneration = 0;
 
     function updateControls() {
-        const isBusy = isLoading || isCreating;
+        const isBusy = isLoading || isCreating || isDiscovering;
         refreshButton.disabled = isBusy;
         previousButton.disabled = isBusy || currentPage === 0;
         nextButton.disabled = isBusy || nextPage === null;
         addDeviceButton.disabled = isBusy;
         submitDeviceButton.disabled = isBusy;
         cancelDeviceButton.disabled = isBusy;
+        discoverDevicesButton.disabled = isBusy
+            || discoveryStatusLoading
+            || !isDiscoveryConfigured;
+        submitDiscoveryButton.disabled = isBusy
+            || discoveryStatusLoading
+            || !isDiscoveryConfigured;
+        cancelDiscoveryButton.disabled = isBusy;
     }
 
     function updateHttpFields() {
@@ -253,6 +339,69 @@ export function initializeDevicesPage() {
         }
     }
 
+    async function loadDiscoveryStatus() {
+        if (!hasRole("ADMIN")) {
+            discoveryStatusLoaded = true;
+            discoveryAvailability.hidden = true;
+            return;
+        }
+
+        const generation = discoveryGeneration;
+        discoveryStatusLoading = true;
+        discoveryAvailability.hidden = false;
+        discoveryAvailability.textContent = "Verificando redes autorizadas...";
+        updateControls();
+
+        try {
+            const result = await request("/api/devices/discovery/status");
+            if (generation !== discoveryGeneration) {
+                return;
+            }
+            if (result === null
+                    || typeof result !== "object"
+                    || typeof result.configured !== "boolean") {
+                throw new Error("A resposta de disponibilidade da descoberta é inválida.");
+            }
+            isDiscoveryConfigured = result.configured;
+            discoveryAvailability.textContent = result.configured
+                ? ""
+                : "A descoberta está indisponível: configure ao menos um CIDR autorizado.";
+            discoveryAvailability.hidden = result.configured;
+        } catch (error) {
+            if (generation !== discoveryGeneration) {
+                return;
+            }
+            if (error instanceof ApiError && error.status === 401) {
+                return;
+            }
+            discoveryAvailability.hidden = false;
+            discoveryAvailability.textContent =
+                "Não foi possível verificar se há redes autorizadas para descoberta.";
+        } finally {
+            if (generation === discoveryGeneration) {
+                discoveryStatusLoading = false;
+                discoveryStatusLoaded = true;
+                updateControls();
+            }
+        }
+    }
+    startDiscoveryStatus = loadDiscoveryStatus;
+
+    function showDiscoveryCandidates(hosts) {
+        discoveryCandidates.replaceChildren();
+        for (const host of hosts) {
+            const item = document.createElement("li");
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "secondary-button";
+            button.dataset.discoveryHost = host;
+            button.textContent = `Usar ${host} no cadastro manual`;
+            item.append(button);
+            discoveryCandidates.append(item);
+        }
+        discoveryCandidates.hidden = hosts.length === 0;
+    }
+
     refreshButton.addEventListener("click", () => loadPage(currentPage));
     previousButton.addEventListener("click", () => loadPage(currentPage - 1));
     nextButton.addEventListener("click", () => {
@@ -264,6 +413,77 @@ export function initializeDevicesPage() {
         createForm.hidden = false;
         deviceFormMessage.textContent = "";
         requiredElement("#device-name", HTMLInputElement).focus();
+    });
+    discoverDevicesButton.addEventListener("click", () => {
+        discoveryForm.hidden = false;
+        discoveryMessage.textContent = "";
+        showDiscoveryCandidates([]);
+        discoveryCidrInput.focus();
+    });
+    cancelDiscoveryButton.addEventListener("click", () => {
+        discoveryForm.hidden = true;
+        discoveryCidrInput.value = "";
+        discoveryMessage.textContent = "";
+        showDiscoveryCandidates([]);
+    });
+    discoveryCandidates.addEventListener("click", event => {
+        const target = event.target;
+        const button = target instanceof Element
+            ? target.closest("button[data-discovery-host]")
+            : null;
+        if (!(button instanceof HTMLButtonElement)) {
+            return;
+        }
+        const host = button.dataset.discoveryHost;
+        if (host === undefined) {
+            return;
+        }
+        selectDiscoveryCandidate(host, deviceHostInput, createForm);
+        deviceFormMessage.classList.remove("success-message");
+        deviceFormMessage.textContent =
+            "Endereço preenchido. Complete os demais campos e confirme o cadastro.";
+        requiredElement("#device-name", HTMLInputElement).focus();
+    });
+    discoveryForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (!isDiscoveryConfigured || isDiscovering) {
+            return;
+        }
+
+        const generation = discoveryGeneration;
+        isDiscovering = true;
+        discoveryMessage.textContent = "Descobrindo candidatos...";
+        showDiscoveryCandidates([]);
+        updateControls();
+
+        try {
+            const result = await request("/api/devices/discovery", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ cidr: discoveryCidrInput.value.trim() })
+            });
+            if (generation !== discoveryGeneration) {
+                return;
+            }
+            const hosts = discoveryCandidateHosts(result);
+            showDiscoveryCandidates(hosts);
+            discoveryMessage.textContent = hosts.length === 0
+                ? "Nenhum candidato respondeu à sonda de alcance nessa rede."
+                : `${hosts.length} candidato(s) encontrado(s). Escolha um para preencher o cadastro manual.`;
+        } catch (error) {
+            if (generation !== discoveryGeneration) {
+                return;
+            }
+            if (error instanceof ApiError && error.status === 401) {
+                return;
+            }
+            discoveryMessage.textContent = discoveryErrorMessage(error);
+        } finally {
+            if (generation === discoveryGeneration) {
+                isDiscovering = false;
+                updateControls();
+            }
+        }
     });
     checkTypeInput.addEventListener("change", updateHttpFields);
     cancelDeviceButton.addEventListener("click", () => {
@@ -306,9 +526,14 @@ export function initializeDevicesPage() {
     startDevicesPage = () => loadPage(0);
     clearDevicesPage = () => {
         requestGeneration += 1;
+        discoveryGeneration += 1;
         currentPage = 0;
         nextPage = null;
         isLoading = false;
+        isDiscovering = false;
+        discoveryStatusLoaded = false;
+        discoveryStatusLoading = false;
+        isDiscoveryConfigured = false;
         message.textContent = "";
         pageLabel.textContent = "";
         tableBody.replaceChildren();
@@ -320,10 +545,17 @@ export function initializeDevicesPage() {
         deviceFormMessage.textContent = "";
         deviceFormMessage.classList.remove("success-message");
         updateHttpFields();
+        discoveryForm.hidden = true;
+        discoveryCidrInput.value = "";
+        discoveryAvailability.hidden = true;
+        discoveryAvailability.textContent = "";
+        discoveryMessage.textContent = "";
+        showDiscoveryCandidates([]);
         updateControls();
     };
 
     void startDevicesPage();
+    void loadDiscoveryStatus();
 }
 
 export function resetDevicesPage() {
