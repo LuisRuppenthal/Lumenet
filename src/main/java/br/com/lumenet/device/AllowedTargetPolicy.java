@@ -119,23 +119,9 @@ public final class AllowedTargetPolicy {
 
         List<CidrRange> currentAllowedCidrs = allowedCidrs.get();
         for (InetAddress address : addresses) {
-            if (isLinkLocal(address)) {
-                return new TargetResolution(
-                        List.of(),
-                        "Endereços link-local não são permitidos"
-                );
-            }
-            if (isCloudMetadataAddress(address)) {
-                return new TargetResolution(
-                        List.of(),
-                        "Endereços de metadados de nuvem não são permitidos"
-                );
-            }
-            if (isLoopback(address) && !allowLoopback) {
-                return new TargetResolution(
-                        List.of(),
-                        "O endereço loopback só é permitido no perfil de desenvolvimento"
-                );
+            String rejectionReason = rejectionReason(address);
+            if (rejectionReason != null) {
+                return new TargetResolution(List.of(), rejectionReason);
             }
             if (!isInAllowedCidrs(address, currentAllowedCidrs)) {
                 return new TargetResolution(
@@ -145,6 +131,23 @@ public final class AllowedTargetPolicy {
             }
         }
         return new TargetResolution(Arrays.asList(addresses), null);
+    }
+
+    boolean isBlockedByRn02(InetAddress address) {
+        return rejectionReason(address) != null;
+    }
+
+    private String rejectionReason(InetAddress address) {
+        if (isLinkLocal(address)) {
+            return "Endereços link-local não são permitidos";
+        }
+        if (isCloudMetadataAddress(address)) {
+            return "Endereços de metadados de nuvem não são permitidos";
+        }
+        if (isLoopback(address) && !allowLoopback) {
+            return "O endereço loopback só é permitido no perfil de desenvolvimento";
+        }
+        return null;
     }
 
     public record TargetResolution(List<InetAddress> addresses, String rejectionReason) {

@@ -21,6 +21,8 @@ public class JwtAuthorizationFilter implements Filter {
 
     private static final String API_PREFIX = "/api/";
     private static final String LOGIN_PATH = "/api/auth/login";
+    public static final String AUTHENTICATED_USERNAME_ATTRIBUTE =
+            "br.com.lumenet.authenticatedUsername";
 
     private final JwtTokenService jwtTokenService;
     private final ObjectMapper objectMapper;
@@ -56,7 +58,12 @@ public class JwtAuthorizationFilter implements Filter {
             return;
         }
 
-        if (requiresAdmin(httpRequest.getMethod())
+        httpRequest.setAttribute(
+                AUTHENTICATED_USERNAME_ATTRIBUTE,
+                identity.get().username()
+        );
+
+        if (requiresAdmin(httpRequest.getMethod(), path)
                 && identity.get().role() != AppUserRole.ADMIN) {
             writeProblem(httpResponse, HttpStatus.FORBIDDEN, "Perfil insuficiente para esta operação");
             return;
@@ -79,8 +86,11 @@ public class JwtAuthorizationFilter implements Filter {
         return authorization.substring("Bearer ".length());
     }
 
-    private boolean requiresAdmin(String method) {
-        return !("GET".equals(method) || "HEAD".equals(method) || "OPTIONS".equals(method));
+    private boolean requiresAdmin(String method, String path) {
+        boolean targetPolicyRoute = "/api/admin/target-cidrs".equals(path)
+                || path.startsWith("/api/admin/target-cidrs/");
+        return targetPolicyRoute
+                || !("GET".equals(method) || "HEAD".equals(method) || "OPTIONS".equals(method));
     }
 
     private void writeProblem(
