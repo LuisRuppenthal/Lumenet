@@ -18,6 +18,7 @@ consulta de dispositivos, incidentes e métricas.
 - [Execução local](#execução-local)
 - [Primeiro acesso](#primeiro-acesso)
 - [Interface web](#interface-web)
+- [Gestão de CIDRs autorizados](#gestão-de-cidrs-autorizados)
 - [API](#api)
 - [Testes](#testes)
 - [Segurança](#segurança)
@@ -34,7 +35,8 @@ consulta de dispositivos, incidentes e métricas.
 - Consulta dos logs registrados antes e depois da abertura de um incidente.
 - Métricas de disponibilidade, instabilidade e negações por incidente.
 - Autenticação JWT com perfis `ADMIN` e `READER`.
-- Política de rede que permite monitorar somente CIDRs explicitamente aprovados.
+- Política de rede persistida e auditada, administrada por usuários `ADMIN`;
+  somente CIDRs explicitamente aprovados podem ser monitorados.
 - Descoberta opcional de candidatos por sonda de alcance em uma única rede autorizada.
 
 ## Arquitetura
@@ -98,15 +100,14 @@ compartilhados ou de produção.
 | `LUMENET_ADMIN_PASSWORD` | Senha do usuário `ADMIN` |
 | `LUMENET_READER_USERNAME` | Usuário inicial com perfil `READER` |
 | `LUMENET_READER_PASSWORD` | Senha do usuário `READER` |
-| `LUMENET_ALLOWED_TARGET_CIDRS` | CIDRs permitidos, separados por vírgula |
 | `DB_URL` | URL JDBC; padrão local: `jdbc:postgresql://localhost:5432/lumenet` |
 | `DB_USERNAME` | Usuário do banco; padrão local: `lumenet` |
 | `DB_PASSWORD` | Senha do banco fora do Docker |
 | `SERVER_PORT` | Porta da aplicação; padrão: `8080` |
 
-Uma lista vazia em `LUMENET_ALLOWED_TARGET_CIDRS` não autoriza nenhum alvo.
-Configure somente redes cuja operação você tenha autorização para monitorar.
-Endereços de metadados de nuvem e link-local são recusados.
+Novas instalações começam sem CIDRs autorizados, portanto nenhum alvo pode
+ser verificado até que um usuário `ADMIN` configure a política pela interface.
+Consulte [Gestão de CIDRs autorizados](#gestão-de-cidrs-autorizados).
 
 ## Execução com Docker
 
@@ -154,7 +155,6 @@ $env:LUMENET_ADMIN_USERNAME = "admin"
 $env:LUMENET_ADMIN_PASSWORD = "<senha forte do admin>"
 $env:LUMENET_READER_USERNAME = "reader"
 $env:LUMENET_READER_PASSWORD = "<senha forte do reader>"
-$env:LUMENET_ALLOWED_TARGET_CIDRS = "<CIDRs autorizados separados por vírgula>"
 
 mvn spring-boot:run
 ```
@@ -191,6 +191,7 @@ Os tokens expiram em 15 minutos.
 
 - `ADMIN`: cadastra, altera e desativa dispositivos; envia logs.
 - `READER`: consulta dispositivos, verificações, incidentes, logs e métricas.
+- A gestão de CIDRs, inclusive leitura e auditoria, é exclusiva de `ADMIN`.
 
 ## Interface web
 
@@ -212,14 +213,14 @@ API também impede o cadastro para esse perfil.
 
 A descoberta é uma ação secundária disponível apenas para `ADMIN` e nunca é
 executada ao abrir a tela. Ela testa alcance somente na rede informada, sem
-varredura de portas, e exige que a rede esteja integralmente contida em um CIDR de
-`LUMENET_ALLOWED_TARGET_CIDRS`. Cada execução aceita no máximo 256 endereços,
-dura no máximo 5 segundos, usa até 32 sondagens simultâneas e limita cada
-sondagem a 250 ms. Redes fora da política ou acima desses limites são
+varredura de portas, e exige que a rede esteja integralmente contida em um CIDR
+autorizado pela política persistida. Cada execução aceita no máximo 256
+endereços, dura no máximo 5 segundos, usa até 32 sondagens simultâneas e limita
+cada sondagem a 250 ms. Redes fora da política ou acima desses limites são
 recusadas. Os candidatos são apenas apresentados: nenhum dispositivo é salvo
 nem verificado periodicamente até que o administrador escolha um endereço e
 confirme o cadastro manual. O cadastro valida novamente o endereço. Sem CIDRs
-autorizados configurados, a ação fica indisponível e a interface informa o
+autorizados cadastrados, a ação fica indisponível e a interface informa o
 motivo.
 
 O token é mantido somente na memória da página. Ao recarregar, um novo login é
@@ -227,11 +228,51 @@ necessário.
 
 ![Interface Lumenet com dados sintéticos](src/main/resources/static/images/interface-sintetica.svg)
 
+## Gestão de CIDRs autorizados
+
+Em uma instalação nova, entre na interface com um usuário `ADMIN`, abra
+**Administração de CIDRs** e adicione as redes que a instalação está
+autorizada a monitorar. A interface mostra o CIDR normalizado e a quantidade
+de endereços antes de pedir confirmação. Sem CIDRs cadastrados, a política
+nega todos os alvos.
+
+Cada entrada deve ser um CIDR IPv4 ou IPv6 literal válido e pode conter no
+máximo 256 endereços. São recusadas redes que incluam destinos bloqueados
+pela política de segurança, como endereços de metadados de nuvem e link-local;
+loopback também é bloqueado fora do perfil de desenvolvimento. Cadastre
+somente redes cuja operação você tenha autorização para monitorar. Todas as
+rotas de administração exigem `ADMIN`: requisições sem token recebem `401` e
+usuários `READER` recebem `403`.
+
+As alterações são persistidas no banco e passam a valer para operações
+seguintes sem reiniciar a aplicação. A interface pede confirmação ao remover
+um CIDR e avisa que dispositivos fora da política podem deixar de ser
+verificados. Inclusões, remoções e importações iniciais ficam na auditoria;
+os registros de auditoria são append-only e não podem ser alterados ou
+removidos pela API.
+
+### Migração de instalações existentes
+
+Ao atualizar uma instalação existente, `LUMENET_ALLOWED_TARGET_CIDRS` é
+reconhecida somente como configuração legada de bootstrap. Se a marca de
+bootstrap ainda não foi concluída, os CIDRs separados por vírgula são
+normalizados e importados uma única vez para o banco, com ator `SYSTEM` e
+eventos `BOOTSTRAP` na auditoria. A importação e a marca são transacionais:
+se qualquer valor for inválido, a inicialização falha e a importação não é
+concluída parcialmente. Depois do bootstrap, a política persistida no banco é
+a única fonte de autorização; a variável de ambiente não é fallback e
+alterações nela não atualizam os CIDRs. Remova a variável do ambiente depois
+da migração e administre as redes pela interface.
+
 ## API
 
 | Recurso | Método e rota | Acesso |
 |---|---|---|
 | Login | `POST /api/auth/login` | Público |
+| CIDRs autorizados | `GET /api/admin/target-cidrs` | `ADMIN` |
+| Adicionar CIDR | `POST /api/admin/target-cidrs` | `ADMIN` |
+| Remover CIDR | `DELETE /api/admin/target-cidrs/{id}` | `ADMIN` |
+| Auditoria de CIDRs | `GET /api/admin/target-cidrs/audit` | `ADMIN` |
 | Dispositivos | `GET, POST /api/devices` | `GET`: ambos; `POST`: `ADMIN` |
 | Disponibilidade da descoberta | `GET /api/devices/discovery/status` | Ambos |
 | Descoberta de candidatos | `POST /api/devices/discovery` | `ADMIN` |
@@ -248,6 +289,30 @@ necessário.
 `from` e `to` são instantes ISO-8601, por exemplo
 `2026-12-05T12:00:00Z`. Consultas paginadas usam `page` e `size`; o padrão é
 `page=0&size=100` e o tamanho máximo é 1000.
+
+### Política de CIDRs (somente `ADMIN`)
+
+Todas as rotas abaixo exigem um token `ADMIN`, inclusive as consultas. Sem
+token, a API responde `401`; com perfil `READER`, responde `403`.
+
+- `GET /api/admin/target-cidrs?page=0&size=100` lista CIDRs normalizados em
+  ordem crescente.
+- `POST /api/admin/target-cidrs` adiciona um CIDR. O corpo contém
+  `{"cidr":"192.168.20.0/24"}`. A resposta é `201` com `id`, `cidr`
+  normalizado, `createdAtUtc` e `actor`.
+- `DELETE /api/admin/target-cidrs/{id}` remove a autorização e responde
+  `204`. A remoção e seu evento de auditoria são persistidos na mesma
+  transação.
+- `GET /api/admin/target-cidrs/audit?page=0&size=100` lista a auditoria do
+  evento mais recente ao mais antigo. Cada item contém `id`, `cidr`, `action`,
+  `actor` e `changedAtUtc`; ações incluem `ADD`, `REMOVE` e `BOOTSTRAP`.
+
+As duas consultas retornam `items`, `total` e `nextPage`, com tamanho padrão
+100 e máximo 1000. O cadastro aceita somente IPv4/IPv6 literal, normaliza a
+rede e rejeita CIDRs com mais de 256 endereços, duplicados ou que incluam
+endereços bloqueados pela política de segurança (`400` para valor inválido e
+`409` para duplicado). Não há endpoint para editar ou apagar eventos de
+auditoria. A política atualizada é usada sem reinício.
 
 ### Cadastro de dispositivo
 
@@ -339,8 +404,9 @@ das mensagens de commit.
 - O login limita tentativas repetidas por usuário.
 - A interface não usa `localStorage`, `sessionStorage` ou cookies para o token.
 - Respostas da interface incluem cabeçalhos de segurança, incluindo CSP.
-- A política de alvos recusa endereços de metadados e redes link-local, além de
-  validar o host contra `LUMENET_ALLOWED_TARGET_CIDRS`.
+- A política de alvos começa negando tudo e valida os destinos contra CIDRs
+  persistidos, administrados por `ADMIN` e auditados; recusa endereços de
+  metadados e redes link-local.
 - A descoberta de rede é explícita, exclusiva de `ADMIN` e limitada a uma
   sonda de alcance, 256 endereços e 5 segundos por execução; não varre portas nem cadastra
   candidatos automaticamente.

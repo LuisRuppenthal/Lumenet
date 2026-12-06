@@ -1,5 +1,6 @@
 package br.com.lumenet.device;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -93,6 +94,21 @@ class TargetPolicyBootstrapServiceTest {
 
         assertTrue(exception.getMessage().contains("LUMENET_ALLOWED_TARGET_CIDRS"));
         assertFalse(bootstrap.isComplete());
+        verify(allowedTargetCidrRepository, never()).save(any(AllowedTargetCidr.class));
+        verify(targetPolicyAuditRepository, never()).save(any(TargetPolicyAudit.class));
+        verify(targetPolicyBootstrapRepository, never()).save(any(TargetPolicyBootstrap.class));
+    }
+
+    @Test
+    void doesNotImportLegacyCidrsAfterBootstrapWasCompleted() {
+        TargetPolicyBootstrap bootstrap = new TargetPolicyBootstrap(1);
+        bootstrap.complete(Instant.now());
+        when(targetPolicyBootstrapRepository.findByIdForUpdate(1))
+                .thenReturn(Optional.of(bootstrap));
+        TargetPolicyBootstrapService service = service("192.0.2.0/24");
+
+        service.run(null);
+
         verify(allowedTargetCidrRepository, never()).save(any(AllowedTargetCidr.class));
         verify(targetPolicyAuditRepository, never()).save(any(TargetPolicyAudit.class));
         verify(targetPolicyBootstrapRepository, never()).save(any(TargetPolicyBootstrap.class));
