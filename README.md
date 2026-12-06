@@ -37,7 +37,7 @@ consulta de dispositivos, incidentes e métricas.
 - Autenticação JWT com perfis `ADMIN` e `READER`.
 - Política de rede persistida e auditada, administrada por usuários `ADMIN`;
   somente CIDRs explicitamente aprovados podem ser monitorados.
-- Descoberta opcional de candidatos por sonda de alcance em uma única rede autorizada.
+- Descoberta opcional de dispositivos por sonda de alcance em uma única rede autorizada.
 
 ## Arquitetura
 
@@ -212,16 +212,17 @@ Após o cadastro, a lista é atualizada. Usuários `READER` não veem a ação, 
 API também impede o cadastro para esse perfil.
 
 A descoberta é uma ação secundária disponível apenas para `ADMIN` e nunca é
-executada ao abrir a tela. Ela testa alcance somente na rede informada, sem
-varredura de portas, e exige que a rede esteja integralmente contida em um CIDR
-autorizado pela política persistida. Cada execução aceita no máximo 256
-endereços, dura no máximo 5 segundos, usa até 32 sondagens simultâneas e limita
-cada sondagem a 250 ms. Redes fora da política ou acima desses limites são
-recusadas. Os candidatos são apenas apresentados: nenhum dispositivo é salvo
-nem verificado periodicamente até que o administrador escolha um endereço e
-confirme o cadastro manual. O cadastro valida novamente o endereço. Sem CIDRs
-autorizados cadastrados, a ação fica indisponível e a interface informa o
-motivo.
+executada ao abrir a tela. A interface oferece as redes CIDR já cadastradas em
+**Administração de CIDRs**; se houver somente uma, ela é selecionada
+automaticamente. A descoberta testa alcance sem varredura de portas. Cada
+execução aceita no máximo 256 endereços, dura no máximo 5 segundos, usa até 32
+sondagens simultâneas e limita cada sondagem a 250 ms. Redes fora da política
+ou acima desses limites são recusadas. Os dispositivos encontrados são
+identificados pelo IP que respondeu, mas não são salvos nem verificados
+periodicamente. O administrador ainda precisa escolher um resultado, informar
+um nome e confirmar o cadastro manual. O cadastro valida novamente o endereço.
+Sem CIDRs autorizados cadastrados, a ação fica indisponível e a interface
+informa o motivo.
 
 O token é mantido somente na memória da página. Ao recarregar, um novo login é
 necessário.
@@ -275,7 +276,7 @@ da migração e administre as redes pela interface.
 | Auditoria de CIDRs | `GET /api/admin/target-cidrs/audit` | `ADMIN` |
 | Dispositivos | `GET, POST /api/devices` | `GET`: ambos; `POST`: `ADMIN` |
 | Disponibilidade da descoberta | `GET /api/devices/discovery/status` | Ambos |
-| Descoberta de candidatos | `POST /api/devices/discovery` | `ADMIN` |
+| Descoberta de dispositivos | `POST /api/devices/discovery` | `ADMIN` |
 | Dispositivo | `GET, PUT, DELETE /api/devices/{id}` | `GET`: ambos; `PUT/DELETE`: `ADMIN` |
 | Histórico | `GET /api/devices/{deviceId}/checks?from=&to=` | Ambos |
 | Incidentes | `GET /api/incidents?status=OPEN|CLOSED` | Ambos |
@@ -341,23 +342,34 @@ Valores aceitos:
 Para HTTP, informe `httpPath` e, opcionalmente, `expectedStatus` entre 100 e
 599. O host também precisa ser aprovado pela política de CIDRs.
 
-### Descoberta de candidatos
+### Descoberta de dispositivos
 
 Consulte `GET /api/devices/discovery/status` para saber se há CIDRs
-autorizados configurados (`configured`). Para iniciar uma execução explícita,
-envie um CIDR para `POST /api/devices/discovery`:
+autorizados configurados (`configured`). Na interface, escolha uma das redes
+autorizadas; com apenas uma rede, a seleção é automática. Para iniciar uma
+execução explícita pela API, envie um CIDR para `POST /api/devices/discovery`:
 
 ```json
 {"cidr":"192.168.1.0/24"}
 ```
 
-A resposta contém `candidates`, uma lista de objetos com `host`. Somente endereços que responderem à sonda de alcance e passarem novamente
+A resposta contém `candidates`, uma lista de objetos com `host` (o IP
+encontrado). A descoberta não identifica o nome nem o tipo do dispositivo.
+Somente endereços que responderem à sonda de alcance e passarem novamente
 pela política de alvos são incluídos. A execução é limitada a 256 endereços e 5 segundos, com
 até 32 sondagens concorrentes e timeout de 250 ms por sonda. CIDRs fora de
 uma única rede autorizada ou acima dos limites são recusados. A resposta não
-cria dispositivos; escolha um candidato para preencher o endereço do
-formulário manual e confirme o cadastro para que `POST /api/devices` aplique
+cria dispositivos; escolha um IP para preencher o endereço do formulário manual e confirme o cadastro para que `POST /api/devices` aplique
 novamente a política de alvos.
+
+Para identificar melhor um equipamento ou evitar que uma mudança de IP pelo
+DHCP interrompa o monitoramento, configure uma reserva DHCP no roteador e
+cadastre o endereço reservado. Se o roteador mantiver DNS local atualizado com
+as concessões DHCP, também é possível cadastrar o nome DNS local em vez do IP;
+ele precisa continuar resolvendo para um endereço dentro de um CIDR autorizado.
+Sem hostname/DNS local, identificação de MAC ou integração específica com o
+roteador, um IP sozinho não revela de forma confiável o tipo ou o nome do
+dispositivo.
 
 ### Ingestão de logs
 

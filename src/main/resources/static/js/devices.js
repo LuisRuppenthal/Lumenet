@@ -26,6 +26,26 @@ export function discoveryCandidateHosts(response) {
     });
 }
 
+export function discoveryNetworks(response) {
+    if (!isPagedResponse(response)
+            || response.items.some(item => item === null
+                || typeof item !== "object"
+                || typeof item.cidr !== "string"
+                || item.cidr.length === 0)) {
+        throw new Error("A resposta da API contém redes autorizadas inválidas.");
+    }
+
+    return response.items.map(item => item.cidr);
+}
+
+export function defaultDiscoveryNetwork(networks) {
+    if (!Array.isArray(networks)
+            || networks.some(network => typeof network !== "string")) {
+        throw new Error("A lista de redes autorizadas é inválida.");
+    }
+    return networks.length === 1 ? networks[0] : "";
+}
+
 export function selectDiscoveryCandidate(host, hostInput, createForm) {
     hostInput.value = host;
     createForm.hidden = false;
@@ -216,7 +236,7 @@ export function initializeDevicesPage() {
     );
     const discoveryCidrInput = requiredElement(
         "#device-discovery-cidr",
-        HTMLInputElement
+        HTMLSelectElement
     );
     const discoveryMessage = requiredElement(
         "#device-discovery-message",
@@ -245,6 +265,7 @@ export function initializeDevicesPage() {
     let isDiscovering = false;
     let isDiscoveryConfigured = false;
     let discoveryGeneration = 0;
+    let discoveryStatusGeneration = 0;
 
     function updateControls() {
         const isBusy = isLoading || isCreating || isDiscovering;
@@ -258,6 +279,10 @@ export function initializeDevicesPage() {
             || discoveryStatusLoading
             || !isDiscoveryConfigured;
         submitDiscoveryButton.disabled = isBusy
+            || discoveryStatusLoading
+            || !isDiscoveryConfigured
+            || discoveryCidrInput.value === "";
+        discoveryCidrInput.disabled = isBusy
             || discoveryStatusLoading
             || !isDiscoveryConfigured;
         cancelDiscoveryButton.disabled = isBusy;
@@ -342,15 +367,17 @@ export function initializeDevicesPage() {
             return;
         }
 
-        const generation = discoveryGeneration;
+        const generation = ++discoveryStatusGeneration;
         discoveryStatusLoading = true;
+        isDiscoveryConfigured = false;
+        setDiscoveryNetworks([]);
         discoveryAvailability.hidden = false;
         discoveryAvailability.textContent = "Verificando redes autorizadas...";
         updateControls();
 
         try {
             const result = await request("/api/devices/discovery/status");
-            if (generation !== discoveryGeneration) {
+            if (generation !== discoveryStatusGeneration) {
                 return;
             }
             if (result === null
@@ -358,29 +385,75 @@ export function initializeDevicesPage() {
                     || typeof result.configured !== "boolean") {
                 throw new Error("A resposta de disponibilidade da descoberta é inválida.");
             }
-            isDiscoveryConfigured = result.configured;
-            discoveryAvailability.textContent = result.configured
+            const networks = result.configured
+                ? await loadAllowedDiscoveryNetworks()
+                : [];
+            if (generation !== discoveryStatusGeneration) {
+                return;
+            }
+            setDiscoveryNetworks(networks);
+            isDiscoveryConfigured = networks.length > 0;
+            discoveryAvailability.textContent = isDiscoveryConfigured
                 ? ""
                 : "A descoberta está indisponível: configure ao menos um CIDR autorizado.";
-            discoveryAvailability.hidden = result.configured;
+            discoveryAvailability.hidden = isDiscoveryConfigured;
         } catch (error) {
-            if (generation !== discoveryGeneration) {
+            if (generation !== discoveryStatusGeneration) {
                 return;
             }
             if (error instanceof ApiError && error.status === 401) {
                 return;
             }
+            setDiscoveryNetworks([]);
             discoveryAvailability.hidden = false;
             discoveryAvailability.textContent =
                 "Não foi possível verificar se há redes autorizadas para descoberta.";
         } finally {
-            if (generation === discoveryGeneration) {
+            if (generation === discoveryStatusGeneration) {
                 discoveryStatusLoading = false;
                 updateControls();
             }
         }
     }
     startDiscoveryStatus = loadDiscoveryStatus;
+
+    function setDiscoveryNetworks(networks) {
+        discoveryCidrInput.replaceChildren();
+        if (networks.length !== 1) {
+            const placeholder = document.createElement("option");
+            placeholder.value = "";
+            placeholder.textContent = networks.length === 0
+                ? "Nenhuma rede autorizada"
+                : "Selecione uma rede autorizada";
+            discoveryCidrInput.append(placeholder);
+        }
+        for (const network of networks) {
+            const option = document.createElement("option");
+            option.value = network;
+            option.textContent = network;
+            discoveryCidrInput.append(option);
+        }
+        discoveryCidrInput.value = defaultDiscoveryNetwork(networks);
+    }
+
+    async function loadAllowedDiscoveryNetworks() {
+        const networks = [];
+        let page = 0;
+        while (true) {
+            const result = await request(
+                `/api/admin/target-cidrs?page=${page}&size=1000`
+            );
+            const pageNetworks = discoveryNetworks(result);
+            networks.push(...pageNetworks);
+            if (result.nextPage === null) {
+                return networks;
+            }
+            if (result.nextPage <= page) {
+                throw new Error("A paginação das redes autorizadas é inválida.");
+            }
+            page = result.nextPage;
+        }
+    }
 
     function showDiscoveryCandidates(hosts) {
         discoveryCandidates.replaceChildren();
@@ -390,7 +463,7 @@ export function initializeDevicesPage() {
             button.type = "button";
             button.className = "secondary-button";
             button.dataset.discoveryHost = host;
-            button.textContent = `Usar ${host} no cadastro manual`;
+            button.textContent = `Usar IP ${host} no cadastro manual`;
             item.append(button);
             discoveryCandidates.append(item);
         }
@@ -441,13 +514,15 @@ export function initializeDevicesPage() {
     });
     discoveryForm.addEventListener("submit", async event => {
         event.preventDefault();
-        if (!isDiscoveryConfigured || isDiscovering) {
+        if (!isDiscoveryConfigured
+                || discoveryCidrInput.value === ""
+                || isDiscovering) {
             return;
         }
 
         const generation = discoveryGeneration;
         isDiscovering = true;
-        discoveryMessage.textContent = "Descobrindo candidatos...";
+        discoveryMessage.textContent = "Descobrindo dispositivos...";
         showDiscoveryCandidates([]);
         updateControls();
 
@@ -463,8 +538,9 @@ export function initializeDevicesPage() {
             const hosts = discoveryCandidateHosts(result);
             showDiscoveryCandidates(hosts);
             discoveryMessage.textContent = hosts.length === 0
-                ? "Nenhum candidato respondeu à sonda de alcance nessa rede."
-                : `${hosts.length} candidato(s) encontrado(s). Escolha um para preencher o cadastro manual.`;
+                ? "Nenhum IP respondeu à sonda de alcance nessa rede."
+                : `${hosts.length} ${hosts.length === 1 ? "IP respondeu" : "IPs responderam"}. `
+                    + "Escolha um para preencher o cadastro manual.";
         } catch (error) {
             if (generation !== discoveryGeneration) {
                 return;
@@ -522,6 +598,7 @@ export function initializeDevicesPage() {
     clearDevicesPage = () => {
         requestGeneration += 1;
         discoveryGeneration += 1;
+        discoveryStatusGeneration += 1;
         currentPage = 0;
         nextPage = null;
         isLoading = false;

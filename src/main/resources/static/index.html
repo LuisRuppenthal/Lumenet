@@ -66,7 +66,7 @@
                     <button id="add-device-button" class="secondary-button"
                             type="button" hidden>Cadastrar dispositivo</button>
                     <button id="discover-devices-button" class="secondary-button"
-                            type="button" hidden>Descobrir candidatos</button>
+                            type="button" hidden>Descobrir dispositivos</button>
                     <button id="refresh-devices-button" type="button">Atualizar</button>
                 </div>
             </header>
@@ -139,19 +139,22 @@
             </form>
 
             <form id="device-discovery-form" class="device-form" hidden>
-                <h3>Descobrir candidatos</h3>
+                <h3>Descobrir dispositivos</h3>
                 <p class="description">
-                    Informe uma rede autorizada. A descoberta testa alcance sem
-                    varrer portas: até 256 endereços, 32 sondagens simultâneas,
-                    250 ms por endereço e no máximo 5 segundos por execução.
+                    Escolha uma rede CIDR já autorizada. A descoberta testa
+                    alcance sem varrer portas: até 256 endereços, 32 sondagens
+                    simultâneas, 250 ms por endereço e no máximo 5 segundos por
+                    execução. Os resultados mostram somente IPs responsivos;
+                    não identificam automaticamente nome, modelo ou tipo.
                 </p>
-                <label for="device-discovery-cidr">Rede CIDR</label>
-                <input id="device-discovery-cidr" name="cidr" type="text"
-                       maxlength="64" placeholder="192.168.1.0/24" required>
+                <label for="device-discovery-cidr">Rede autorizada</label>
+                <select id="device-discovery-cidr" name="cidr" required>
+                    <option value="">Carregando redes autorizadas...</option>
+                </select>
                 <p id="device-discovery-message" class="message" role="status"
                    aria-live="polite"></p>
                 <ul id="device-discovery-candidates" class="discovery-candidates"
-                    aria-label="Candidatos encontrados" hidden></ul>
+                    aria-label="Dispositivos encontrados" hidden></ul>
                 <div class="device-form-actions">
                     <button id="submit-device-discovery-button" type="submit">
                         Iniciar descoberta

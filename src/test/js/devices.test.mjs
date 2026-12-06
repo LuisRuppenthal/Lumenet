@@ -5,6 +5,8 @@ import {
     deviceCreationErrorMessage,
     discoveryCandidateHosts,
     discoveryErrorMessage,
+    discoveryNetworks,
+    defaultDiscoveryNetwork,
     recentChecksPeriod,
     selectDiscoveryCandidate,
     toDeviceCreatePayload,
@@ -141,6 +143,26 @@ test("validates candidate responses and selects a candidate for manual registrat
     assert.throws(
         () => discoveryCandidateHosts({ candidates: [{ host: 10 }] }),
         /candidato inválido/
+    );
+});
+
+test("loads authorized discovery networks and only defaults a single network", () => {
+    const networks = discoveryNetworks({
+        items: [{ cidr: "192.168.20.0/24" }],
+        total: 1,
+        nextPage: null
+    });
+
+    assert.deepEqual(networks, ["192.168.20.0/24"]);
+    assert.equal(defaultDiscoveryNetwork(networks), "192.168.20.0/24");
+    assert.equal(defaultDiscoveryNetwork([]), "");
+    assert.equal(
+        defaultDiscoveryNetwork(["192.168.20.0/24", "10.0.0.0/24"]),
+        ""
+    );
+    assert.throws(
+        () => discoveryNetworks({ items: [{ cidr: 12 }], total: 1, nextPage: null }),
+        /redes autorizadas inválidas/
     );
 });
 
