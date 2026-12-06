@@ -1,0 +1,133 @@
+:root {
+    color-scheme: light;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: #172033;
+    background: #f1f5f9;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    min-width: 20rem;
+    min-height: 100vh;
+    margin: 0;
+    display: grid;
+    place-items: center;
+    padding: 1.5rem;
+}
+
+.login-card {
+    width: min(100%, 27rem);
+    padding: 2.5rem;
+    border: 1px solid #dbe3ee;
+    border-radius: 1rem;
+    background: #fff;
+    box-shadow: 0 1.25rem 3rem rgb(15 23 42 / 9%);
+}
+
+.brand {
+    margin-bottom: 2rem;
+}
+
+.eyebrow {
+    margin: 0 0 0.35rem;
+    color: #52647e;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+h1,
+h2,
+p {
+    margin-top: 0;
+}
+
+h1 {
+    margin-bottom: 0;
+    color: #155eef;
+    font-size: 2rem;
+}
+
+h2 {
+    margin-bottom: 0.5rem;
+    font-size: 1.35rem;
+}
+
+.description {
+    margin-bottom: 1.5rem;
+    color: #52647e;
+    line-height: 1.5;
+}
+
+label {
+    display: block;
+    margin: 1rem 0 0.4rem;
+    font-size: 0.9rem;
+    font-weight: 650;
+}
+
+input {
+    width: 100%;
+    min-height: 2.8rem;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid #aebbd0;
+    border-radius: 0.45rem;
+    color: inherit;
+    font: inherit;
+}
+
+input:focus-visible,
+button:focus-visible {
+    outline: 3px solid #93c5fd;
+    outline-offset: 2px;
+}
+
+button {
+    width: 100%;
+    min-height: 2.8rem;
+    margin-top: 0.75rem;
+    border: 0;
+    border-radius: 0.45rem;
+    background: #155eef;
+    color: #fff;
+    cursor: pointer;
+    font: inherit;
+    font-weight: 700;
+}
+
+button:hover {
+    background: #124bcc;
+}
+
+button:disabled {
+    cursor: wait;
+    opacity: 0.7;
+}
+
+.message {
+    min-height: 1.5rem;
+    margin: 1rem 0 0;
+    color: #b42318;
+    line-height: 1.5;
+}
+
+.secondary-button {
+    background: #e8eef7;
+    color: #172033;
+}
+
+.secondary-button:hover {
+    background: #d7e1ef;
+}
+
+@media (max-width: 30rem) {
+    .login-card {
+        padding: 1.5rem;
+    }
+}

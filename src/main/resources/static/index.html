@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lumenet | Entrar</title>
+    <link rel="stylesheet" href="/css/app.css">
+    <script type="module" src="/js/login.js"></script>
+</head>
+<body>
+<main class="login-card">
+    <header class="brand">
+        <p class="eyebrow">Monitoramento de rede</p>
+        <h1>Lumenet</h1>
+    </header>
+
+    <form id="login-form" novalidate>
+        <h2>Entrar</h2>
+        <p class="description">Acesse sua conta para consultar o sistema.</p>
+
+        <label for="username">Usuário</label>
+        <input id="username" name="username" type="text" autocomplete="username" required>
+
+        <label for="password">Senha</label>
+        <input id="password" name="password" type="password"
+               autocomplete="current-password" required>
+
+        <p id="login-message" class="message" role="status" aria-live="polite"></p>
+        <button id="login-button" type="submit">Entrar</button>
+    </form>
+
+    <section id="authenticated-panel" hidden aria-live="polite">
+        <h2>Acesso confirmado</h2>
+        <p class="description">Sua sessão está ativa nesta página.</p>
+        <button id="logout-button" class="secondary-button" type="button">Sair</button>
+    </section>
+</main>
+</body>
+</html>
