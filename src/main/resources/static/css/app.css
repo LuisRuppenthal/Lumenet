@@ -44,7 +44,8 @@ body {
 
 .application-header,
 .devices-header,
-.pagination {
+.pagination,
+.screen-navigation {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -133,10 +134,38 @@ button {
 
 .application-header button,
 .devices-header button,
-.pagination button {
+.pagination button,
+.screen-navigation button,
+.incident-tabs button {
     width: auto;
     min-width: 7rem;
     padding: 0.55rem 1rem;
+}
+
+.screen-navigation {
+    justify-content: flex-start;
+    margin-bottom: 2rem;
+    border-bottom: 1px solid #dbe3ee;
+}
+
+.screen-navigation button {
+    margin: 0;
+    border-radius: 0.45rem 0.45rem 0 0;
+}
+
+.screen-navigation button[aria-pressed="true"],
+.incident-tabs button[aria-pressed="true"] {
+    background: #155eef;
+    color: #fff;
+}
+
+.incident-tabs {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.incident-tabs button {
+    margin: 0 0 1rem;
 }
 
 button:hover {
@@ -223,6 +252,14 @@ tbody tr:last-child td {
     .devices-header {
         align-items: stretch;
         flex-direction: column;
+    }
+
+    .application-header {
+        flex-direction: row;
+    }
+
+    .screen-navigation button {
+        min-width: 0;
     }
 
     .pagination {

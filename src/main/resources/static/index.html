@@ -41,6 +41,13 @@
             <button id="logout-button" class="secondary-button" type="button">Sair</button>
         </header>
 
+        <nav class="screen-navigation" aria-label="Seções">
+            <button id="devices-nav-button" class="secondary-button"
+                    type="button" aria-pressed="true">Dispositivos</button>
+            <button id="incidents-nav-button" class="secondary-button"
+                    type="button" aria-pressed="false">Incidentes</button>
+        </nav>
+
         <section id="devices-view" aria-labelledby="devices-title">
             <header class="devices-header">
                 <div>
@@ -74,6 +81,47 @@
                         type="button">Anterior</button>
                 <span id="devices-page-label" aria-live="polite"></span>
                 <button id="next-devices-page" class="secondary-button"
+                        type="button">Próxima</button>
+            </nav>
+        </section>
+
+        <section id="incidents-view" aria-labelledby="incidents-title" hidden>
+            <header class="devices-header">
+                <div>
+                    <h2 id="incidents-title">Incidentes</h2>
+                    <p class="description">Consulte incidentes abertos e fechados.</p>
+                </div>
+                <button id="refresh-incidents-button" type="button">Atualizar</button>
+            </header>
+
+            <div class="incident-tabs" role="group" aria-label="Situação do incidente">
+                <button id="open-incidents-tab" class="secondary-button"
+                        type="button" aria-pressed="true">Abertos</button>
+                <button id="closed-incidents-tab" class="secondary-button"
+                        type="button" aria-pressed="false">Fechados</button>
+            </div>
+
+            <p id="incidents-message" class="message" role="status" aria-live="polite"></p>
+
+            <div class="table-wrapper">
+                <table id="incidents-table" hidden>
+                    <thead>
+                    <tr>
+                        <th scope="col">Dispositivo</th>
+                        <th scope="col">Abertura (UTC)</th>
+                        <th scope="col">Fechamento (UTC)</th>
+                    </tr>
+                    </thead>
+                    <tbody id="incidents-table-body"></tbody>
+                </table>
+                <p id="incidents-empty" class="empty-state" hidden></p>
+            </div>
+
+            <nav class="pagination" aria-label="Paginação de incidentes">
+                <button id="previous-incidents-page" class="secondary-button"
+                        type="button">Anterior</button>
+                <span id="incidents-page-label" aria-live="polite"></span>
+                <button id="next-incidents-page" class="secondary-button"
                         type="button">Próxima</button>
             </nav>
         </section>

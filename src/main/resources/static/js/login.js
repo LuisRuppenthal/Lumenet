@@ -3,6 +3,10 @@ import {
     initializeDevicesPage,
     resetDevicesPage
 } from "./devices.js";
+import {
+    initializeIncidentsPage,
+    resetIncidentsPage
+} from "./incidents.js";
 
 const loginPanel = document.querySelector("#login-panel");
 const form = document.querySelector("#login-form");
@@ -12,6 +16,10 @@ const message = document.querySelector("#login-message");
 const loginButton = document.querySelector("#login-button");
 const authenticatedPanel = document.querySelector("#authenticated-panel");
 const logoutButton = document.querySelector("#logout-button");
+const devicesView = document.querySelector("#devices-view");
+const incidentsView = document.querySelector("#incidents-view");
+const devicesNavigation = document.querySelector("#devices-nav-button");
+const incidentsNavigation = document.querySelector("#incidents-nav-button");
 
 if (!(loginPanel instanceof HTMLElement)
         || !(form instanceof HTMLFormElement)
@@ -20,9 +28,30 @@ if (!(loginPanel instanceof HTMLElement)
         || !(message instanceof HTMLElement)
         || !(loginButton instanceof HTMLButtonElement)
         || !(authenticatedPanel instanceof HTMLElement)
-        || !(logoutButton instanceof HTMLButtonElement)) {
+        || !(logoutButton instanceof HTMLButtonElement)
+        || !(devicesView instanceof HTMLElement)
+        || !(incidentsView instanceof HTMLElement)
+        || !(devicesNavigation instanceof HTMLButtonElement)
+        || !(incidentsNavigation instanceof HTMLButtonElement)) {
     throw new Error("A página de login está incompleta.");
 }
+
+function showView(view) {
+    const showDevices = view === "devices";
+    devicesView.hidden = !showDevices;
+    incidentsView.hidden = showDevices;
+    devicesNavigation.setAttribute("aria-pressed", String(showDevices));
+    incidentsNavigation.setAttribute("aria-pressed", String(!showDevices));
+
+    if (showDevices) {
+        initializeDevicesPage();
+    } else {
+        initializeIncidentsPage();
+    }
+}
+
+devicesNavigation.addEventListener("click", () => showView("devices"));
+incidentsNavigation.addEventListener("click", () => showView("incidents"));
 
 form.addEventListener("submit", async event => {
     event.preventDefault();
@@ -35,7 +64,7 @@ form.addEventListener("submit", async event => {
         loginPanel.hidden = true;
         authenticatedPanel.hidden = false;
         message.textContent = "";
-        initializeDevicesPage();
+        showView("devices");
     } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
             message.textContent = "Usuário ou senha inválidos.";
@@ -52,6 +81,7 @@ form.addEventListener("submit", async event => {
 logoutButton.addEventListener("click", () => {
     logout();
     resetDevicesPage();
+    resetIncidentsPage();
     authenticatedPanel.hidden = true;
     loginPanel.hidden = false;
     message.textContent = "";
@@ -60,6 +90,7 @@ logoutButton.addEventListener("click", () => {
 
 window.addEventListener("auth-expired", () => {
     resetDevicesPage();
+    resetIncidentsPage();
     authenticatedPanel.hidden = true;
     loginPanel.hidden = false;
     passwordInput.value = "";

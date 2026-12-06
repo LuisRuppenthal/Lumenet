@@ -89,6 +89,11 @@ class WebInterfaceIntegrationTest {
                 .andExpect(content().contentTypeCompatibleWith(
                         "text/javascript"
                 ));
+        mockMvc.perform(get("/js/incidents.js"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(
+                        "text/javascript"
+                ));
         mockMvc.perform(get("/js/render.js"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(
@@ -100,7 +105,7 @@ class WebInterfaceIntegrationTest {
     void appliesSecurityHeadersToInterfaceResponses() throws Exception {
         for (String path : List.of(
                 "/", "/index.html", "/css/app.css", "/js/api.js", "/js/login.js",
-                "/js/devices.js", "/js/render.js"
+                "/js/devices.js", "/js/incidents.js", "/js/render.js"
         )) {
             mockMvc.perform(get(path))
                     .andExpect(status().isOk())
@@ -122,6 +127,11 @@ class WebInterfaceIntegrationTest {
     @Test
     void keepsApiProtectedAndAllowsAuthenticatedLogin() throws Exception {
         mockMvc.perform(get("/api/devices"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail").value(
+                        "Token de acesso inválido ou ausente"
+                ));
+        mockMvc.perform(get("/api/incidents").param("status", "OPEN"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.detail").value(
                         "Token de acesso inválido ou ausente"
