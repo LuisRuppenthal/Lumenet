@@ -33,6 +33,9 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   antes da queda sem montar chamadas à API
 - Como administrador, quero cadastrar um dispositivo pela tela de dispositivos,
   para adicioná-lo ao monitoramento sem montar uma chamada à API
+- Como administrador, quero administrar os CIDRs autorizados pela interface,
+  para controlar os alvos permitidos sem editar variáveis de ambiente e
+  consultar o histórico dessas alterações
 
 ## Requisitos funcionais
 - RF-01: o administrador cadastra um dispositivo informando nome, endereço,
@@ -96,17 +99,20 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
     antigo
   - resultados de incidentes são ordenados pela abertura mais recente
   - resultados de dispositivos são ordenados pelo nome
-- RF-16: o sistema oferece uma interface web com quatro telas: login;
+- RF-16: o sistema oferece uma interface web com cinco áreas: login;
   dispositivos, com o resultado da última verificação e a latência de cada
   um; incidentes abertos e fechados, com os logs ao redor de cada incidente;
-  e painel com as três métricas
+  painel com as três métricas; e administração de CIDRs, exclusiva de ADMIN
   - após o login, a interface abre a tela de dispositivos; o cadastro manual
     é a ação principal e a descoberta de RF-17 é uma ação secundária
   - a interface acessa dados somente pela API; além das rotas existentes,
-    somente a descoberta definida em RF-17 pode adicionar uma rota
+    somente a descoberta definida em RF-17 e a gestão de CIDRs definida em
+    RF-18 podem adicionar rotas
   - o administrador pode cadastrar dispositivos pela tela de dispositivos;
     leitores não podem cadastrar, alterar ou desativar dispositivos nem enviar
     logs, e alteração, desativação e envio de logs permanecem fora da interface
+  - a administração de CIDRs e a consulta de sua auditoria são exclusivas de
+    ADMIN, com autorização aplicada também pela API
   - o cadastro pela interface envia os campos já definidos para
     `POST /api/devices`; para HTTP, caminho e status esperado são informados,
     e para TCP esses campos não são solicitados
@@ -139,6 +145,32 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
     normal, preenchendo os demais campos necessários
   - a API aplica ao candidato as mesmas regras de alvos permitidos do cadastro
     manual, inclusive ao confirmar o cadastro
+- RF-18: o administrador pode gerenciar pela interface web a lista persistida
+  de CIDRs autorizados e consultar sua trilha de auditoria
+  - a interface permite listar, adicionar e remover CIDRs e consultar o
+    histórico de alterações com paginação de RF-15; todas essas ações e
+    consultas são exclusivas de ADMIN
+  - a API valida cada CIDR como uma rede IPv4 ou IPv6 literal, normaliza sua
+    representação e recusa entradas inválidas, duplicadas ou que excedam 256
+    endereços, ou que incluam destinos bloqueados por RN-02
+  - as proteções de RN-02 prevalecem sobre a lista: nenhum CIDR permite
+    verificar endereços de metadados de nuvem ou link-local, nem loopback fora
+    de desenvolvimento
+  - a lista é persistida no banco; lista vazia significa nenhum alvo permitido
+    e nenhuma alteração exige reiniciar a aplicação
+  - cada inclusão ou remoção registra, de forma append-only, o CIDR, a ação,
+    o usuário ADMIN responsável e o instante UTC; a trilha também é persistida
+    e só pode ser consultada por ADMIN
+  - antes de confirmar uma inclusão, a interface exibe a rede normalizada e o
+    número de endereços autorizados; inclusão e remoção exigem confirmação
+    explícita e o cancelamento não altera política nem auditoria
+  - após uma remoção, o CIDR deixa imediatamente de autorizar novos cadastros,
+    descobertas e verificações; a interface avisa que dispositivos existentes
+    fora da política podem deixar de ser verificados
+  - valores de `LUMENET_ALLOWED_TARGET_CIDRS` de instalações anteriores podem
+    ser importados uma única vez durante o primeiro bootstrap do banco; a
+    importação é registrada como ação do sistema, e depois disso o banco é a
+    única fonte da política, inclusive quando a lista for esvaziada
 
 ## Regras de negócio
 - RN-01: o nome do dispositivo é único em todo o sistema
@@ -190,7 +222,7 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
 - RN-11: senhas nunca são guardadas em texto puro nem aparecem em logs
 - RN-12: o token de acesso expira em até 15 minutos
 - RN-13: o leitor nunca altera dados; o administrador é o único que cadastra,
-  altera, desativa e envia logs
+  altera, desativa e envia logs, além de gerenciar a política de CIDRs
 - RN-14: após 5 logins incorretos em 15 minutos para o mesmo usuário, novos
   logins desse usuário são recusados por 15 minutos
   - a contagem usa uma janela móvel de 15 minutos
@@ -218,6 +250,25 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   rede integralmente contida nos CIDRs configurados; cada candidato é
   revalidado pela política de alvos, e nenhum candidato é cadastrado sem
   confirmação explícita
+- RN-23: a lista de CIDRs autorizados e sua trilha de auditoria são persistidas
+  no banco; na ausência de CIDRs, nenhum alvo é permitido
+  - a variável `LUMENET_ALLOWED_TARGET_CIDRS` é aceita somente como fonte de
+    importação legada no primeiro bootstrap, nunca como fallback em execuções
+    posteriores
+  - uma marca persistida impede que a configuração legada seja importada de
+    novo, inclusive depois que um administrador remover todos os CIDRs
+- RN-24: somente ADMIN pode consultar ou alterar CIDRs pela API; o servidor
+  aplica a autorização independentemente da interface, e cada alteração
+  bem-sucedida gera um registro de auditoria append-only com ator, ação, CIDR
+  e instante UTC
+- RN-25: cada CIDR gerenciado deve ser IPv4 ou IPv6 literal válido, é
+  armazenado em forma de rede normalizada, não pode abranger mais de 256
+  endereços nem incluir destinos bloqueados por RN-02; as demais negações de
+  segurança de RN-02 sempre prevalecem
+- RN-26: a política persistida é a fonte de autorização em tempo de execução;
+  inclusão e remoção passam a valer sem reiniciar a aplicação e cadastro,
+  descoberta, resolução DNS e cada nova conexão revalidam o alvo contra a
+  política vigente
 
 ## Casos de borda
 - Nome de dispositivo já em uso: recusar o cadastro e explicar o motivo
@@ -259,6 +310,23 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
 - Candidato descoberto que deixa de ser permitido antes da confirmação:
   recusar o cadastro pela mesma política de alvos usada no cadastro manual
 - Tentativa de descoberta por leitor: a API recusa com 403
+- Lista de CIDRs vazia: cadastro e descoberta não autorizam nenhum endereço;
+  ADMIN pode configurar a lista pela interface
+- Tentativa sem token de consultar ou alterar a política de CIDRs: a API
+  recusa com 401; tentativa por READER recebe 403 e não altera dados
+- CIDR malformado, duplicado ou com mais de 256 endereços: recusar sem alterar
+  a política nem a auditoria
+- Remoção de CIDR: exigir confirmação na interface, registrar a alteração e
+  aplicar a política nova às operações seguintes sem reinício
+- Inclusão de CIDR: mostrar a rede normalizada e o escopo antes da confirmação;
+  cancelar não chama a API nem altera a política ou auditoria
+- Instalação atualizada com CIDRs legados no ambiente: importar uma única vez
+  no primeiro bootstrap e registrar a importação; alterações posteriores no
+  ambiente não sobrescrevem o banco
+- Erro durante a importação legada: não ignorar CIDRs inválidos nem iniciar
+  com uma política parcialmente importada
+- Auditoria de CIDRs: continua disponível após reinício e não pode ser
+  alterada ou removida pela API
 - Dispositivo sem verificação nas últimas 24 horas: mostrar "sem
   verificações recentes", sem cor de sucesso nem de falha
 - Disponibilidade nula no painel: mostrar "sem dados", e não 0%
@@ -273,6 +341,8 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
 - Notificações por e-mail ou aplicativos de mensagem
 - Mais de uma organização no mesmo sistema
 - Alteração e desativação de dispositivos e envio de logs pela interface web
+- Administração de CIDRs por leitor ou por variável de ambiente após o
+  bootstrap legado inicial
 - Descoberta recorrente ou iniciada automaticamente e cadastro automático dos
   candidatos encontrados
 - Atualização automática dos dados da interface; a pessoa atualiza
@@ -304,6 +374,16 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   sem persistir dispositivos e exige confirmação explícita para cada cadastro
 - A API recusa descoberta por READER e revalida o alvo antes de cadastrar um
   candidato
+- Um ADMIN consegue listar, adicionar, remover e auditar CIDRs pela interface;
+  um READER não vê essas ações e recebe 403 se chamar diretamente as rotas
+- A política de CIDRs sobrevive a reinícios, aplica alterações sem reinício e
+  nega todos os alvos quando vazia
+- Cada inclusão e remoção aparece na auditoria com ator e instante; a API não
+  oferece alteração ou remoção de registros de auditoria
+- CIDR inválido, duplicado ou com mais de 256 endereços é recusado pela API;
+  a validação não depende da interface
+- Uma instalação anterior importa seus CIDRs de ambiente no máximo uma vez;
+  depois do bootstrap, o banco prevalece mesmo se a lista for esvaziada
 - As três métricas do painel batem com os dados de um conjunto de teste
 - Após reiniciar a aplicação, os dados persistidos continuam disponíveis
 - Sem login, a interface não mostra nenhum dado do sistema; com usuário e
@@ -316,6 +396,6 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   executa
 - Com o token expirado, a próxima ação da interface volta ao login
 - O token não aparece no armazenamento do navegador, nos cookies nem na URL
-- A interface só faz chamadas de escrita para `POST /api/devices` e para a
-  rota protegida de descoberta, em nome de um administrador; nenhuma outra
-  escrita é permitida pela interface
+- A interface só faz chamadas de escrita para `POST /api/devices`, para a
+  rota protegida de descoberta e para as rotas de gestão de CIDRs definidas
+  em RF-18; todas exigem ADMIN e a API autoriza cada operação

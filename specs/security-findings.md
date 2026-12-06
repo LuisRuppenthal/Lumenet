@@ -146,6 +146,36 @@ Estes dois achados pertencem à tarefa T-37 e não contam entre os cinco da T-26
 - **Status:** não reproduzido; os testes confirmam token em memória e ausência
   das APIs de armazenamento proibidas
 
+## Controles de segurança para a política dinâmica de CIDRs
+
+Esta funcionalidade ainda não é um achado confirmado e não altera a contagem
+dos cinco achados da tarefa T-26. Ela introduz uma capacidade administrativa
+sensível: ampliar ou reduzir os destinos aos quais a aplicação pode se
+conectar.
+
+- A autorização é aplicada no servidor; somente ADMIN pode consultar a lista
+  e a auditoria, adicionar CIDRs ou removê-los. Ocultar controles na interface
+  não substitui os testes de 401 e 403 na API.
+- A lista vazia nega todos os alvos. Cada CIDR é validado e limitado a no
+  máximo 256 endereços; as negações já definidas em RN-02 prevalecem sempre.
+- Toda alteração é persistida junto com um evento de auditoria append-only,
+  contendo ação, CIDR, ator e instante UTC. Não há endpoint para alterar ou
+  apagar eventos de auditoria.
+- Remover um CIDR requer confirmação explícita na interface e a política
+  atualizada deve bloquear novas operações fora da allowlist, sem depender de
+  reinício.
+- Adicionar um CIDR requer confirmação explícita após mostrar a rede
+  normalizada e o número de endereços que passarão a ser autorizados; cancelar
+  não envia mutação à API.
+- A importação da antiga variável de ambiente acontece no máximo uma vez,
+  dentro de uma transação e com registro do sistema. Uma entrada inválida
+  impede importação parcial; após o bootstrap, a variável nunca sobrescreve
+  nem repovoa a lista do banco.
+- Testes de segurança cobrem tentativa sem token, tentativa por READER,
+  alteração sem sucesso em entradas inválidas, auditoria de inclusão/remoção,
+  persistência após reinício, lista vazia e revogação efetiva nas operações
+  seguintes.
+
 ## Modelo do registro no README (tarefa T-27)
 Para cada achado confirmado: o que era, como reproduzir, o teste que prova e a
 correção, citando o identificador (SF-xx).

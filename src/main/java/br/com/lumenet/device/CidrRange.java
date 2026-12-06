@@ -109,6 +109,14 @@ final class CidrRange {
         return BigInteger.ONE.shiftLeft(network.length * 8 - prefixLength);
     }
 
+    String normalizedCidr() {
+        try {
+            return InetAddress.getByAddress(network).getHostAddress() + "/" + prefixLength;
+        } catch (UnknownHostException exception) {
+            throw new IllegalStateException("O endereço CIDR calculado é inválido", exception);
+        }
+    }
+
     InetAddress addressAt(int index) {
         BigInteger address = new BigInteger(1, network).add(BigInteger.valueOf(index));
         byte[] source = address.toByteArray();

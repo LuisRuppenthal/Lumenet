@@ -41,6 +41,11 @@
 | T-37 | Registrar os achados SF-08 e SF-09 e documentar a interface | RF-16, security-findings.md (SF-08, SF-09) | T-35, T-36 | SF-08 e SF-09 têm teste ou roteiro que reproduz o risco e estado registrado (corrigido ou não reproduzido); README explica como acessar a interface e traz prints ou GIF com dados sintéticos |
 | T-38 | Cadastrar dispositivos pela interface | RF-16, RN-13, RN-16, RN-21 | T-33 | A ação de cadastro aparece somente para ADMIN, inclusive no estado vazio; formulário usa POST /api/devices, solicita os campos do contrato e só solicita caminho/status para HTTP; sucesso limpa o formulário e atualiza a lista; erros de validação, conflito e CIDR são apresentados sem perder os dados; teste confirma que READER não consegue cadastrar e recebe 403 pela API; README explica como cadastrar um dispositivo manualmente |
 | T-39 | Descobrir candidatos em rede autorizada | RF-17, RN-02, RN-22 | T-06, T-24, T-38 | A descoberta é secundária e nunca inicia ao abrir a tela; antes do código, define e documenta limites fixos de endereços e duração por execução; POST /api/devices/discovery exige ADMIN e recusa CIDR não autorizado, mais amplo ou acima dos limites; candidatos são apresentados sem persistência nem verificação antes da confirmação; seleção abre o cadastro manual com o endereço preenchido; POST /api/devices revalida a política; READER recebe 403 e ausência de token recebe 401; estados sem CIDR e sem candidatos são explicativos; README documenta o fluxo e seus limites |
+| T-40 | Persistir CIDRs autorizados e auditoria | RF-18, RN-23, RN-24, D-01, D-10, D-18, D-19 | T-04, T-06 | Migração cria armazenamento de CIDRs normalizados, auditoria append-only e marca de bootstrap; lista vazia nega todos os alvos; CIDRs legados são importados atomicamente no máximo uma vez e registrados como SYSTEM; entrada legada inválida impede importação parcial e falha explicitamente; estado e auditoria sobrevivem a reinício; testes cobrem migração, bootstrap vazio, importação válida/inválida e remoção completa sem reimportação |
+| T-41 | Aplicar política CIDR persistida em tempo de execução | RF-18, RN-02, RN-23, RN-25, RN-26, D-05, D-18 | T-40, T-06 | Cadastro, descoberta, resolução DNS e cada nova conexão consultam a política persistida vigente; alterações entram em vigor sem reinício e invalidam qualquer cache de forma segura; lista vazia recusa todos os alvos; proteções contra metadados, link-local e loopback continuam prevalecendo; testes provam que remover um CIDR bloqueia operações seguintes e que DNS não contorna a política |
+| T-42 | Administrar CIDRs e consultar auditoria pela API | RF-15, RF-18, RN-13, RN-24, RN-25 | T-24, T-40, T-41 | GET lista CIDRs e GET de auditoria usam paginação de RF-15; POST adiciona e DELETE remove; todas as rotas exigem ADMIN (401 sem token, 403 para READER); API valida IPv4/IPv6 literal, normaliza, recusa inválido, duplicado, acima de 256 endereços e faixas que incluem destinos bloqueados por RN-02; alteração e auditoria ocorrem na mesma transação; não há rota para editar/apagar auditoria; testes de integração cobrem caminho feliz, autorização, validação, persistência e trilha |
+| T-43 | Gerenciar CIDRs pela interface ADMIN | RF-16, RF-18, RN-16, RN-21, RN-24 | T-31, T-32, T-42 | ADMIN consegue listar, adicionar e remover CIDRs e consultar auditoria; inclusão exibe rede normalizada e número de endereços e exige confirmação; remoção exige confirmação e avisa que dispositivos podem deixar de ser verificados; cancelar não chama a API; erros são apresentados sem perder o valor digitado; READER não vê os controles e a API recusa chamadas diretas; dados são renderizados como texto; testes cobrem fluxos e erros |
+| T-44 | Documentar gestão e migração de CIDRs | RF-18, RN-23, RN-24, RN-25, RN-26 | T-40, T-41, T-42, T-43 | README explica configuração inicial pela interface, limites e bloqueios, autorização ADMIN, auditoria, efeito da remoção e persistência sem reinício; documenta a importação única de instalações existentes; `LUMENET_ALLOWED_TARGET_CIDRS` deixa de ser apresentado como configuração normal e é removido do `.env.example`; contratos da API são atualizados e o pipeline relevante passa |
 
 ## Marcos
 
@@ -53,6 +58,7 @@
 | M4 | T-25 a T-27 | 05/03 |
 | M5 | T-28 a T-30 | 20/04 |
 | M6 | T-31 a T-39 | 31/01 |
+| M7 | T-40 a T-44 | A definir |
 
 Corte de segurança: se o M2 não estiver pronto em 31/01, reduzir para
 analisador de arquivos de exemplo, sem endpoint de ingestão, e manter o
@@ -61,3 +67,8 @@ monitor como destaque.
 Corte de segurança do M6: se o tempo apertar, adiar primeiro a descoberta
 opcional (T-39); depois, se necessário, cortar a T-36 (painel). A interface
 mantém dispositivos, cadastro manual, incidentes e logs ao redor.
+
+Corte de segurança da gestão de CIDRs: não publicar a administração pela
+interface ou API sem autorização ADMIN no servidor, negação por padrão,
+validação de escopo e auditoria persistida. Se qualquer controle não estiver
+pronto, adiar a funcionalidade inteira em vez de liberar um caminho parcial.

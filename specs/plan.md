@@ -8,8 +8,11 @@ Implementa a especificação do Lumenet, respeitando a constituição do projeto
   log, auth e dashboard
 - Camada de aplicação com serviços donos das regras: DeviceService (RN-01,
   RN-02, RN-06, RN-07), CheckService (RN-05), IncidentService (RN-03, RN-04),
-  LogService (RN-08, RN-09, RN-10) e AuthService (RN-11, RN-12, RN-14)
+  LogService (RN-08, RN-09, RN-10), AuthService (RN-11, RN-12, RN-14) e
+  TargetPolicyService (RF-18, RN-23 a RN-26)
 - Camada de dados com Spring Data JPA e um repositório por agregado
+- A política de alvos é lida do banco pelo serviço de política; atualizações
+  são aplicadas atomicamente e invalidadas para as operações subsequentes
 - Verificação por estratégia: interface Checker com TcpChecker e HttpChecker
 - Agendador que dispara as verificações em threads virtuais, cada uma com
   tempo limite rígido
@@ -19,7 +22,8 @@ Implementa a especificação do Lumenet, respeitando a constituição do projeto
   src/main/resources/static, servida pelo próprio Spring Boot na mesma origem
   da API: index.html, css/app.css e js/ com api.js (único ponto que conhece o
   token e chama a API), render.js (única função que insere conteúdo na página)
-  e um módulo por tela: login.js, devices.js, incidents.js e dashboard.js
+  e módulos para login, dispositivos, incidentes, painel e administração de
+  CIDRs
 - A interface só consome as rotas da API; a regra de negócio continua nos
   serviços
 
@@ -34,9 +38,9 @@ Implementa a especificação do Lumenet, respeitando a constituição do projeto
 - D-04: unicidade do incidente aberto garantida por índice único parcial no
   banco (device_id onde status = OPEN), além da checagem no serviço, porque a
   checagem sozinha tem corrida (RN-04)
-- D-05: política de alvos permitidos por lista de CIDRs em configuração; o
-  nome do host é resolvido e o IP resultante é validado no momento da conexão,
-  para evitar que um nome aponte para um endereço bloqueado (RN-02)
+- D-05: política de alvos permitidos por CIDRs persistidos no banco; o nome
+  do host é resolvido e cada IP resultante é validado no momento da conexão,
+  para evitar que um nome aponte para um endereço bloqueado (RN-02, RN-26)
 - D-06: parser JSON seguro, lendo cada elemento de uma lista como um objeto
   independente e validando seus campos sem interpretação como instrução
   (RF-08, RN-08, RN-09)
@@ -72,6 +76,14 @@ Implementa a especificação do Lumenet, respeitando a constituição do projeto
   script nem estilo inline (RN-19)
 - D-17: rotas dos arquivos estáticos (/, /index.html, /css/**, /js/** e o
   ícone) liberadas sem token; todo o resto continua exigindo token (RN-20)
+- D-18: CIDRs autorizados e auditoria são agregados persistidos via Flyway; a
+  lista vazia nega todos os alvos, e só o serviço de política pode alterar a
+  fonte de autorização (RF-18, RN-23 a RN-26)
+- D-19: na primeira inicialização com banco ainda não inicializado para a
+  política, os CIDRs de `LUMENET_ALLOWED_TARGET_CIDRS` podem ser importados
+  uma única vez como compatibilidade; a marca de bootstrap e a importação são
+  atômicas e auditadas como SYSTEM; depois disso, o banco prevalece e a
+  variável não é fallback (RN-23)
 
 ## Modelo de dados
 Device
@@ -90,6 +102,15 @@ LogEvent
 
 AppUser
 - Id, Username (único), PasswordHash, Role
+
+AllowedTargetCidr
+- Id, Cidr (único e normalizado), CreatedAtUtc, CreatedBy
+
+TargetPolicyAudit
+- Id, Cidr, Action (ADD, REMOVE ou BOOTSTRAP), Actor, ChangedAtUtc
+
+TargetPolicyBootstrap
+- Id, CompletedAtUtc
 
 ## Contratos
 
@@ -130,6 +151,24 @@ Dispositivos (ADMIN cadastra e descobre; LEITOR consulta)
 - GET /api/devices/{id}/checks?from=&to=&page=&size= histórico paginado com
   `items`, `total` e `nextPage`
 
+Política de alvos (ADMIN gerencia; LEITOR não consulta nem altera)
+- GET /api/admin/target-cidrs?page=&size= lista os CIDRs normalizados em
+  `items`, `total` e `nextPage`
+- POST /api/admin/target-cidrs entrada: `{"cidr":"192.168.20.0/24"}`;
+  resposta 201 com id, CIDR normalizado, instante e ator; 400 para formato
+  inválido, faixa acima de 256 endereços ou que inclua destino bloqueado por
+  RN-02; 409 para CIDR duplicado
+- DELETE /api/admin/target-cidrs/{id} remove a autorização; resposta 204;
+  auditoria é gravada na mesma transação e não pode ser editada ou apagada
+- GET /api/admin/target-cidrs/audit?page=&size= lista eventos de auditoria
+  com id, CIDR, ação, ator e instante UTC em `items`, `total` e `nextPage`,
+  ordenados do mais recente ao mais antigo
+- Todas as rotas exigem ADMIN: 401 sem token, 403 para LEITOR; nenhuma
+  mutação é permitida por requisições sem autorização
+- A remoção passa a valer para as operações seguintes sem reinício; o cliente
+  confirma a ação e avisa que dispositivos fora da política podem deixar de
+  ser verificados
+
 Incidentes
 - GET /api/incidents?status=OPEN|CLOSED&page=&size=
 - a resposta usa `items`, `total` e `nextPage`
@@ -164,6 +203,11 @@ Interface web (arquivos públicos; dados só pela API, com token)
   de endereços e duração definidos na T-39; retorna candidatos com o endereço
   para preencher o cadastro, sem persistir dispositivos; o cadastro confirmado
   usa POST /api/devices e passa novamente pela política de alvos
+- Administração de CIDRs (somente ADMIN): lista os CIDRs e a auditoria,
+  adiciona e remove pela API somente após confirmação explícita; antes de
+  adicionar, exibe a rede normalizada e o número de endereços; apresenta
+  validações devolvidas pela API sem perder o valor digitado e avisa sobre o
+  efeito da remoção nos dispositivos cadastrados
 - Após o login, a tela de dispositivos é aberta; cadastro manual é a ação
   principal e a descoberta é secundária, nunca iniciada automaticamente
 - Dispositivos: GET /api/devices?page=&size= (tamanho de página da tela:
@@ -175,10 +219,10 @@ Interface web (arquivos públicos; dados só pela API, com token)
 - Logs ao redor: GET /api/incidents/{id}/logs?window=&page=&size=
 - Painel: GET /api/dashboard/uptime, /unstable e /incident-denials com
   from e to
-- As únicas chamadas de escrita da interface são POST /api/devices e
-  POST /api/devices/discovery; ambas exigem ADMIN e a API autoriza cada
-  operação, limita a descoberta aos CIDRs configurados e não cadastra
-  candidatos sem confirmação
+- As chamadas de escrita da interface são POST /api/devices,
+  POST /api/devices/discovery e POST/DELETE /api/admin/target-cidrs; as rotas
+  de escrita exigem ADMIN e a API autoriza cada operação, limita a descoberta
+  aos CIDRs persistidos e não cadastra candidatos sem confirmação
   O limite de endereços e duração é fixo, definido na T-39 e documentado, sem
   execução periódica ou automática.
 
@@ -187,13 +231,17 @@ inexistente, 409 conflito, 413 corpo grande, 429 login bloqueado
 
 ## Riscos
 - Tempo: o plano de carreira reserva cerca de 1h45 por semana para o projeto,
-  o que dá cerca de 9 horas até 31/12 e cerca de 40 horas até o fim. São 30
+  o que dá cerca de 9 horas até 31/12 e cerca de 40 horas até o fim. São 44
   tarefas. Se o M1 apertar, adiar T-14 e T-16 para janeiro antes de cortar
   testes
 - Corrida na abertura de incidente, mitigada por D-04
 - Crescimento das tabelas check_result e log_event sem política de limpeza;
   proposta de retenção de 90 dias, fora de escopo por ora
-- SSRF e DNS rebinding na verificação, mitigados por D-05 e documentados no M4
+- SSRF e DNS rebinding na verificação, mitigados por D-05; a política dinâmica
+  exige revalidação em cada conexão e invalidação imediata após alteração
+- Ampliação indevida da superfície de rede por gestão de CIDRs: mitigada por
+  autorização ADMIN na API, default-deny, limite de 256 endereços por CIDR,
+  bloqueios de RN-02, confirmação de remoção e auditoria append-only
 - Parser de log com entrada hostil (linha gigante, caracteres de controle),
   mitigado por RN-09 e D-06
 - Dados de teste: usar apenas logs sintéticos ou públicos

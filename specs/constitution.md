@@ -26,6 +26,9 @@
 - Segredos (chave do token, senha do banco, senha do administrador inicial) vêm de variáveis de ambiente, nunca do repositório
 - Conteúdo de log é sempre tratado como dado, nunca como instrução
 - Verificações só acontecem contra alvos permitidos pela política do plano
+- A política de alvos começa negando tudo; alterações em tempo de execução só
+  podem ser feitas pela API por um ADMIN autenticado, persistidas e auditadas;
+  a interface nunca é a fronteira de autorização
 - Dados de teste são sintéticos ou públicos; logs reais de empregador não entram no projeto
 - O `.gitignore` bloqueia `.env`, `target/` (ou `build/`), arquivos de IDE e logs; só o `.env.example`, com valores fictícios, vai para o repositório
 - O `.dockerignore` exclui `.git`, `.env`, `target/` e `docs/` da imagem
