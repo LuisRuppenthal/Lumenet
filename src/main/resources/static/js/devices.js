@@ -7,7 +7,6 @@ const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
 let startDevicesPage;
 let clearDevicesPage;
 let startDiscoveryStatus;
-let discoveryStatusLoaded = false;
 
 export function discoveryCandidateHosts(response) {
     if (response === null
@@ -165,9 +164,7 @@ export function initializeDevicesPage() {
 
     if (startDevicesPage !== undefined) {
         void startDevicesPage();
-        if (!discoveryStatusLoaded) {
-            void startDiscoveryStatus();
-        }
+        void startDiscoveryStatus();
         return;
     }
 
@@ -341,7 +338,6 @@ export function initializeDevicesPage() {
 
     async function loadDiscoveryStatus() {
         if (!hasRole("ADMIN")) {
-            discoveryStatusLoaded = true;
             discoveryAvailability.hidden = true;
             return;
         }
@@ -380,7 +376,6 @@ export function initializeDevicesPage() {
         } finally {
             if (generation === discoveryGeneration) {
                 discoveryStatusLoading = false;
-                discoveryStatusLoaded = true;
                 updateControls();
             }
         }
@@ -531,7 +526,6 @@ export function initializeDevicesPage() {
         nextPage = null;
         isLoading = false;
         isDiscovering = false;
-        discoveryStatusLoaded = false;
         discoveryStatusLoading = false;
         isDiscoveryConfigured = false;
         message.textContent = "";
