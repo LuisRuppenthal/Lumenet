@@ -1,5 +1,6 @@
 package br.com.lumenet.web;
 
+import java.util.List;
 import java.util.Objects;
 
 import org.junit.jupiter.api.Test;
@@ -19,6 +20,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -33,6 +35,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Testcontainers(disabledWithoutDocker = true)
 class WebInterfaceIntegrationTest {
 
+    private static final String CONTENT_SECURITY_POLICY =
+            "default-src 'self'; script-src 'self'; style-src 'self'; "
+                    + "img-src 'self'; connect-src 'self'; "
+                    + "frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
     @NonNull
     private static final MediaType JSON_MEDIA_TYPE =
             Objects.requireNonNull(MediaType.APPLICATION_JSON);
@@ -78,6 +84,28 @@ class WebInterfaceIntegrationTest {
                 .andExpect(content().contentTypeCompatibleWith(
                         "text/javascript"
                 ));
+    }
+
+    @Test
+    void appliesSecurityHeadersToInterfaceResponses() throws Exception {
+        for (String path : List.of(
+                "/", "/index.html", "/css/app.css", "/js/api.js", "/js/login.js"
+        )) {
+            mockMvc.perform(get(path))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string(
+                            "Content-Security-Policy",
+                            CONTENT_SECURITY_POLICY
+                    ))
+                    .andExpect(header().string(
+                            "X-Content-Type-Options",
+                            "nosniff"
+                    ))
+                    .andExpect(header().string(
+                            "Referrer-Policy",
+                            "no-referrer"
+                    ));
+        }
     }
 
     @Test
