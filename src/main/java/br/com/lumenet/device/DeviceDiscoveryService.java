@@ -15,6 +15,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -30,6 +31,7 @@ public class DeviceDiscoveryService {
     private final Duration maxDuration;
     private final AtomicBoolean discoveryInProgress = new AtomicBoolean();
 
+    @Autowired
     public DeviceDiscoveryService(AllowedTargetPolicy allowedTargetPolicy) {
         this(allowedTargetPolicy, InetAddress::isReachable, MAX_DURATION);
     }

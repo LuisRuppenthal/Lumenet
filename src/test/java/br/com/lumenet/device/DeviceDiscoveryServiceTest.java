@@ -7,12 +7,29 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DeviceDiscoveryServiceTest {
+
+    @Test
+    void createsServiceBeanWithSpringDespiteTestConstructors() {
+        try (AnnotationConfigApplicationContext context =
+                     new AnnotationConfigApplicationContext()) {
+            context.registerBean(
+                    AllowedTargetPolicy.class,
+                    () -> new AllowedTargetPolicy()
+            );
+            context.register(DeviceDiscoveryService.class);
+            context.refresh();
+
+            assertFalse(context.getBean(DeviceDiscoveryService.class).status().configured());
+        }
+    }
 
     @Test
     void returnsReachableCandidatesWithoutPersistingDevices() {
