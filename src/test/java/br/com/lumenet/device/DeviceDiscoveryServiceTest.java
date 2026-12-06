@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class DeviceDiscoveryServiceTest {
 
@@ -109,6 +112,30 @@ class DeviceDiscoveryServiceTest {
                 () -> service.discover("192.0.2.0/30")
         );
         assertEquals(false, service.status().configured());
+    }
+
+    @Test
+    void rejectsDiscoveryAfterItsPersistedTargetCidrIsRemoved() {
+        AllowedTargetCidrRepository repository = mock(AllowedTargetCidrRepository.class);
+        AtomicReference<List<AllowedTargetCidr>> persistedCidrs = new AtomicReference<>(
+                List.of(new AllowedTargetCidr("192.0.2.0/24", "ADMIN"))
+        );
+        when(repository.findAll()).thenAnswer(ignored -> persistedCidrs.get());
+        AtomicInteger probes = new AtomicInteger();
+        DeviceDiscoveryService service = new DeviceDiscoveryService(
+                new AllowedTargetPolicy(repository, false),
+                (address, timeout) -> {
+                    probes.incrementAndGet();
+                    return true;
+                }
+        );
+
+        assertFalse(service.discover("192.0.2.0/30").candidates().isEmpty());
+        int probesBeforeRemoval = probes.get();
+        persistedCidrs.set(List.of());
+
+        assertThrows(DeviceDiscoveryException.class, () -> service.discover("192.0.2.0/30"));
+        assertEquals(probesBeforeRemoval, probes.get());
     }
 
     @Test

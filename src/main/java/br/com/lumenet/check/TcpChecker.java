@@ -1,6 +1,7 @@
 package br.com.lumenet.check;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
@@ -50,7 +51,13 @@ public class TcpChecker implements Checker {
 
         long startedAt = System.nanoTime();
         try (Socket socket = socketFactory.create()) {
-            socket.connect(new InetSocketAddress(target.addresses().get(0), port), timeoutMs);
+            InetAddress address = target.addresses().get(0);
+            AllowedTargetPolicy.TargetResolution currentTarget =
+                    allowedTargetPolicy.resolveTarget(address.getHostAddress());
+            if (!currentTarget.isAllowed()) {
+                return TcpCheckOutcome.failed(0, currentTarget.rejectionReason());
+            }
+            socket.connect(new InetSocketAddress(address, port), timeoutMs);
             long latencyMs = elapsedMillis(startedAt);
             return TcpCheckOutcome.successful(latencyMs);
         } catch (SocketTimeoutException exception) {

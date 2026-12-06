@@ -2,6 +2,7 @@ package br.com.lumenet.device;
 
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -14,6 +15,8 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class DeviceValidatorTest {
 
@@ -185,5 +188,34 @@ class DeviceValidatorTest {
     @Test
     void defaultTargetPolicyDeniesTargetsUntilCidrsAreConfigured() {
         assertFalse(new AllowedTargetPolicy().isAllowed("192.0.2.10"));
+    }
+
+    @Test
+    void rejectsDeviceAfterItsPersistedTargetCidrIsRemoved() {
+        AllowedTargetCidrRepository repository = mock(AllowedTargetCidrRepository.class);
+        AtomicReference<List<AllowedTargetCidr>> persistedCidrs = new AtomicReference<>(
+                List.of(new AllowedTargetCidr("192.0.2.0/24", "ADMIN"))
+        );
+        when(repository.findAll()).thenAnswer(ignored -> persistedCidrs.get());
+        DeviceValidator persistedValidator = new DeviceValidator(
+                jakartaValidator,
+                new AllowedTargetPolicy(repository, false)
+        );
+        Device device = new Device(
+                "Servidor",
+                "192.0.2.10",
+                DeviceType.SERVER,
+                CheckType.TCP,
+                443,
+                null,
+                null,
+                10,
+                1000
+        );
+
+        assertTrue(persistedValidator.isValid(device));
+        persistedCidrs.set(List.of());
+
+        assertFalse(persistedValidator.isValid(device));
     }
 }

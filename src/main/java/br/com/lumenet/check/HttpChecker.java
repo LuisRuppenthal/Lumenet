@@ -74,6 +74,11 @@ public class HttpChecker implements Checker {
             URI requestUri = URI.create("http://" + uriHost(host) + ":" + port + httpPath);
             String requestTarget = requestTarget(requestUri);
             InetAddress address = target.addresses().get(0);
+            AllowedTargetPolicy.TargetResolution currentTarget =
+                    allowedTargetPolicy.resolveTarget(address.getHostAddress());
+            if (!currentTarget.isAllowed()) {
+                return TcpCheckOutcome.failed(0, currentTarget.rejectionReason());
+            }
             int receivedStatus = requestStatus(address, host, port, requestTarget, timeoutMs);
             long latencyMs = elapsedMillis(startedAt);
 

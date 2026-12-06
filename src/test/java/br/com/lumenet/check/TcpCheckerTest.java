@@ -6,12 +6,18 @@ import java.net.Socket;
 import java.net.SocketAddress;
 import java.net.SocketTimeoutException;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import br.com.lumenet.device.AllowedTargetCidr;
+import br.com.lumenet.device.AllowedTargetCidrRepository;
 import br.com.lumenet.device.AllowedTargetPolicy;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class TcpCheckerTest {
 
@@ -67,5 +73,35 @@ class TcpCheckerTest {
 
         assertFalse(outcome.isSuccess());
         assertTrue(outcome.errorMessage().contains("Tempo limite"));
+    }
+
+    @Test
+    void rechecksPersistedPolicyForResolvedAddressesBeforeConnecting() {
+        AllowedTargetCidrRepository repository = mock(AllowedTargetCidrRepository.class);
+        List<AllowedTargetCidr> allowedCidrs = List.of(
+                new AllowedTargetCidr("127.0.0.0/8", "ADMIN"),
+                new AllowedTargetCidr("::1/128", "ADMIN")
+        );
+        AtomicInteger policyReads = new AtomicInteger();
+        when(repository.findAll()).thenAnswer(ignored ->
+                policyReads.getAndIncrement() == 0 ? allowedCidrs : List.of()
+        );
+        AtomicInteger connections = new AtomicInteger();
+        TcpChecker checker = new TcpChecker(
+                new AllowedTargetPolicy(repository, true),
+                () -> new Socket() {
+                    @Override
+                    public void connect(SocketAddress endpoint, int timeout) {
+                        connections.incrementAndGet();
+                    }
+                }
+        );
+
+        TcpCheckOutcome outcome = checker.check("localhost", 443, 1000);
+
+        assertFalse(outcome.isSuccess());
+        assertTrue(outcome.errorMessage().contains("lista de CIDRs"));
+        assertEquals(0, connections.get());
+        assertEquals(2, policyReads.get());
     }
 }

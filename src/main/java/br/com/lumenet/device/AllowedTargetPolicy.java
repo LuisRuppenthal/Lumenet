@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Supplier;
 
 public final class AllowedTargetPolicy {
 
@@ -22,7 +23,7 @@ public final class AllowedTargetPolicy {
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 0x54
     };
 
-    private final List<CidrRange> allowedCidrs;
+    private final Supplier<List<CidrRange>> allowedCidrs;
     private final boolean allowLoopback;
 
     public AllowedTargetPolicy() {
@@ -30,16 +31,46 @@ public final class AllowedTargetPolicy {
     }
 
     public AllowedTargetPolicy(List<String> allowedCidrs, boolean allowLoopback) {
-        this.allowedCidrs = new ArrayList<>();
-        for (String configuredCidr : allowedCidrs) {
+        this(() -> parseConfiguredCidrs(allowedCidrs), allowLoopback);
+    }
+
+    public AllowedTargetPolicy(
+            AllowedTargetCidrRepository allowedTargetCidrRepository,
+            boolean allowLoopback
+    ) {
+        this(() -> allowedTargetCidrRepository.findAll().stream()
+                .map(AllowedTargetCidr::getCidr)
+                .map(AllowedTargetPolicy::parsePersistedCidr)
+                .toList(), allowLoopback);
+    }
+
+    private AllowedTargetPolicy(
+            Supplier<List<CidrRange>> allowedCidrs,
+            boolean allowLoopback
+    ) {
+        this.allowedCidrs = allowedCidrs;
+        this.allowLoopback = allowLoopback;
+    }
+
+    private static List<CidrRange> parseConfiguredCidrs(List<String> configuredCidrs) {
+        List<CidrRange> parsedCidrs = new ArrayList<>();
+        for (String configuredCidr : configuredCidrs) {
             for (String cidr : configuredCidr.split(",")) {
                 CidrRange parsed = CidrRange.parseConfigured(cidr.trim());
                 if (parsed != null) {
-                    this.allowedCidrs.add(parsed);
+                    parsedCidrs.add(parsed);
                 }
             }
         }
-        this.allowLoopback = allowLoopback;
+        return List.copyOf(parsedCidrs);
+    }
+
+    private static CidrRange parsePersistedCidr(String value) {
+        CidrRange cidr = CidrRange.parseLiteral(value);
+        if (cidr == null) {
+            throw new IllegalStateException("A política persistida contém um CIDR inválido");
+        }
+        return cidr;
     }
 
     public boolean isAllowed(String host) {
@@ -47,7 +78,7 @@ public final class AllowedTargetPolicy {
     }
 
     public boolean hasAllowedCidrs() {
-        return !allowedCidrs.isEmpty();
+        return !allowedCidrs.get().isEmpty();
     }
 
     public boolean isCidrContainedInAllowedNetwork(String value) {
@@ -55,7 +86,7 @@ public final class AllowedTargetPolicy {
         if (requested == null) {
             return false;
         }
-        return allowedCidrs.stream().anyMatch(allowed -> allowed.contains(requested));
+        return allowedCidrs.get().stream().anyMatch(allowed -> allowed.contains(requested));
     }
 
     public String rejectionReason(String host) {
@@ -86,6 +117,7 @@ public final class AllowedTargetPolicy {
             return new TargetResolution(List.of(), "O endereço não pôde ser resolvido");
         }
 
+        List<CidrRange> currentAllowedCidrs = allowedCidrs.get();
         for (InetAddress address : addresses) {
             if (isLinkLocal(address)) {
                 return new TargetResolution(
@@ -105,7 +137,7 @@ public final class AllowedTargetPolicy {
                         "O endereço loopback só é permitido no perfil de desenvolvimento"
                 );
             }
-            if (!isInAllowedCidrs(address)) {
+            if (!isInAllowedCidrs(address, currentAllowedCidrs)) {
                 return new TargetResolution(
                         List.of(),
                         "O endereço não está na lista de CIDRs permitidos"
@@ -126,8 +158,8 @@ public final class AllowedTargetPolicy {
         }
     }
 
-    private boolean isInAllowedCidrs(InetAddress address) {
-        for (CidrRange cidr : allowedCidrs) {
+    private boolean isInAllowedCidrs(InetAddress address, List<CidrRange> currentAllowedCidrs) {
+        for (CidrRange cidr : currentAllowedCidrs) {
             if (cidr.contains(address)) {
                 return true;
             }
