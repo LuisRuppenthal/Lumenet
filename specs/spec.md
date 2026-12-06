@@ -28,6 +28,9 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   avaliar sua estabilidade
 - Como leitor, quero ver quais dispositivos são mais instáveis, para priorizar
   o que investigar
+- Como administrador ou leitor, quero acompanhar dispositivos, incidentes e
+  métricas em uma página web, para ver o que está fora do ar e o que aconteceu
+  antes da queda sem montar chamadas à API
 
 ## Requisitos funcionais
 - RF-01: o administrador cadastra um dispositivo informando nome, endereço,
@@ -91,6 +94,21 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
     antigo
   - resultados de incidentes são ordenados pela abertura mais recente
   - resultados de dispositivos são ordenados pelo nome
+- RF-16: o sistema oferece uma interface web somente de leitura, com quatro
+  telas: login; dispositivos, com o resultado da última verificação e a
+  latência de cada um; incidentes abertos e fechados, com os logs ao redor
+  de cada incidente; e painel com as três métricas
+  - a interface usa somente as rotas da API existentes e não cria rota nova
+  - a interface não cadastra, altera nem desativa dispositivos e não envia
+    logs
+  - a tela de dispositivos considera a última verificação das últimas 24
+    horas; sem verificações nesse período, mostra "sem verificações recentes"
+  - o período do painel é escolhido na tela, com padrão de 24 horas até
+    agora
+  - a tela de logs ao redor do incidente permite escolher a janela de 1 a 60
+    minutos, com padrão de 5
+  - cada tela tem uma ação para atualizar os dados manualmente
+  - listas paginadas permitem avançar e voltar entre as páginas
 
 ## Regras de negócio
 - RN-01: o nome do dispositivo é único em todo o sistema
@@ -149,6 +167,20 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   - um login bem-sucedido reinicia a contagem de logins incorretos do usuário
   - após 15 minutos de bloqueio, o usuário pode tentar novamente
 - RN-15: log de negação é todo log cuja ação é DENY ou DROP
+- RN-16: todo conteúdo vindo da API (nomes, endereços, logs e mensagens de
+  erro) é exibido como texto na interface, nunca interpretado como HTML ou
+  script
+- RN-17: o token de acesso fica somente na memória da página, nunca em
+  armazenamento do navegador, cookie ou URL; recarregar a página exige novo
+  login
+- RN-18: quando a API recusa o token (401), a interface descarta o token e
+  volta ao login sem mostrar dados anteriores; quando o login é bloqueado
+  (429), informa o bloqueio temporário
+- RN-19: as páginas da interface são servidas com restrição da origem dos
+  conteúdos e com cabeçalhos de segurança que impedem a execução de scripts de
+  outra origem e a incorporação da página dentro de outros sites
+- RN-20: os arquivos da interface são públicos e não contêm dado do sistema
+  nem segredo; todo dado vem da API, mediante token
 
 ## Casos de borda
 - Nome de dispositivo já em uso: recusar o cadastro e explicar o motivo
@@ -168,13 +200,31 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
 - Janela maior que 60 minutos: recusar
 - Identificador inexistente: responder que o recurso não existe
 - Token ausente, inválido ou expirado: recusar o acesso
+- Token expirado ou inválido durante o uso da interface: voltar ao login e
+  limpar os dados da tela
+- Página recarregada: pedir novo login
+- Login bloqueado por tentativas: mostrar a mensagem de bloqueio temporário
+- Credencial errada no login da interface: mostrar mensagem genérica, sem
+  indicar se o usuário existe
+- Lista sem registros (dispositivos, incidentes ou logs): mostrar estado
+  vazio, e não erro
+- Dispositivo sem verificação nas últimas 24 horas: mostrar "sem
+  verificações recentes", sem cor de sucesso nem de falha
+- Disponibilidade nula no painel: mostrar "sem dados", e não 0%
+- API indisponível ou resposta com erro do servidor: mostrar mensagem de
+  falha e permitir tentar de novo
+- Nome ou log com HTML, script ou texto muito longo: exibido como texto sem
+  quebrar a página
 
 ## Fora de escopo
 - Logs em tempo real (streaming) e mais de um formato de log
 - Verificação por ICMP (ping), SNMP e descoberta automática de rede
 - Notificações por e-mail ou aplicativos de mensagem
 - Mais de uma organização no mesmo sistema
-- Interface gráfica
+- Cadastro, alteração e desativação de dispositivos e envio de logs pela
+  interface web (a interface é somente de leitura)
+- Atualização automática dos dados da interface; a pessoa atualiza
+  manualmente
 - Cadastro de usuários pela API; os usuários iniciais vêm de configuração
 
 ## Critérios de aceite
@@ -193,3 +243,14 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
 - O leitor não consegue cadastrar, alterar nem desativar dispositivos
 - As três métricas do painel batem com os dados de um conjunto de teste
 - Após reiniciar a aplicação, os dados persistidos continuam disponíveis
+- Sem login, a interface não mostra nenhum dado do sistema; com usuário e
+  senha válidos, mostra dispositivos, incidentes e painel
+- A tela de dispositivos mostra o resultado da última verificação e a
+  latência de cada dispositivo
+- A tela de incidentes mostra os logs ao redor do incidente na janela
+  escolhida
+- Um log ou dispositivo com HTML ou script no nome aparece como texto e não
+  executa
+- Com o token expirado, a próxima ação da interface volta ao login
+- O token não aparece no armazenamento do navegador, nos cookies nem na URL
+- A interface não faz nenhuma chamada de escrita à API

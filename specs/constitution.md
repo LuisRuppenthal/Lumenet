@@ -5,11 +5,13 @@
 - Persistência em PostgreSQL via Spring Data JPA, com migrações Flyway
 - Testes com JUnit 5, Mockito e Testcontainers
 - Execução local com Docker Compose; integração contínua com GitHub Actions
+- Interface web em HTML, CSS e JavaScript puros, servida pelo próprio Spring Boot, sem build e sem framework
 
 ## Arquitetura
 - Controller não acessa repositório diretamente, sempre via serviço de aplicação
 - Regra de negócio não vive no controller nem no agendador
 - Nenhuma dependência nova entra sem justificativa escrita no plano
+- A interface web só consome a API: não acessa o banco e não contém regra de negócio
 
 ## Qualidade
 - Toda regra de negócio precisa ter teste unitário
@@ -18,6 +20,7 @@
 - Erro de validação sempre retorna 400 com ProblemDetails
 - Pipeline verde antes de fechar qualquer tarefa
 - Mensagem de commit fora do padrão é recusada pelo hook local e faz o pipeline falhar
+- A interface nunca insere dados da API como HTML: innerHTML, outerHTML, insertAdjacentHTML, document.write e eval são proibidos, e um teste automatizado verifica isso
 
 ## Segurança
 - Segredos (chave do token, senha do banco, senha do administrador inicial) vêm de variáveis de ambiente, nunca do repositório
@@ -26,6 +29,7 @@
 - Dados de teste são sintéticos ou públicos; logs reais de empregador não entram no projeto
 - O `.gitignore` bloqueia `.env`, `target/` (ou `build/`), arquivos de IDE e logs; só o `.env.example`, com valores fictícios, vai para o repositório
 - O `.dockerignore` exclui `.git`, `.env`, `target/` e `docs/` da imagem
+- O token de acesso nunca é guardado em localStorage, sessionStorage, cookie ou URL; fica só na memória da página
 
 ## Convenções
 - Nomes de classe e arquivo em inglês, mensagens de erro em português

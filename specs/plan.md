@@ -15,6 +15,13 @@ Implementa a especificação do Lumenet, respeitando a constituição do projeto
   tempo limite rígido
 - Controller só valida entrada, chama o serviço e traduz o resultado em
   resposta
+- Interface web em arquivos estáticos (HTML, CSS e JavaScript puro) em
+  src/main/resources/static, servida pelo próprio Spring Boot na mesma origem
+  da API: index.html, css/app.css e js/ com api.js (único ponto que conhece o
+  token e chama a API), render.js (única função que insere conteúdo na página)
+  e um módulo por tela: login.js, devices.js, incidents.js e dashboard.js
+- A interface só consome as rotas da API; a regra de negócio continua nos
+  serviços
 
 ## Decisões
 - D-01: PostgreSQL como armazenamento, porque o RF-14 exige persistência entre
@@ -45,7 +52,26 @@ Implementa a especificação do Lumenet, respeitando a constituição do projeto
 - D-12: padrão de mensagem de commit validado por um script de shell no hook
   commit-msg do Git (pasta .githooks, ativada com core.hooksPath) e repetido no
   pipeline, sem dependência nova; o script verifica só a forma (título, linha em
-  branco e itens), porque o tempo verbal não se valida por regra simples
+  branco, itens e Refs), porque o tempo verbal não se valida por regra simples
+- D-13: interface em arquivos estáticos de HTML, CSS e JavaScript puro
+  (módulos ES), sem build, sem framework e sem dependência nova, servida pelo
+  Spring Boot na mesma origem da API, o que dispensa CORS (RF-16)
+- D-14: token de acesso guardado apenas em uma variável de módulo, em
+  memória, acessada somente por api.js; qualquer resposta 401 limpa o token e
+  volta ao login; o custo é pedir novo login ao recarregar a página (RN-17,
+  RN-18)
+- D-15: conteúdo da API entra na página somente por textContent, por meio
+  de render.js; innerHTML, outerHTML, insertAdjacentHTML, document.write e
+  eval são proibidos, e um teste de integração varre os arquivos de static em
+  busca desses termos e também de localStorage, sessionStorage e
+  document.cookie (RN-16, RN-17)
+- D-16: Content-Security-Policy e cabeçalhos configurados no Spring
+  Security: default-src, script-src, style-src, img-src e connect-src
+  restritos a 'self'; frame-ancestors 'none', base-uri 'none' e form-action
+  'self'; X-Content-Type-Options nosniff e Referrer-Policy no-referrer; sem
+  script nem estilo inline (RN-19)
+- D-17: rotas dos arquivos estáticos (/, /index.html, /css/**, /js/** e o
+  ícone) liberadas sem token; todo o resto continua exigindo token (RN-20)
 
 ## Modelo de dados
 Device
@@ -122,6 +148,20 @@ Painel
 - GET /api/dashboard/incident-denials?from=&to=; a partir de cada incidente
   aberto no período, conta somente logs DENY ou DROP na janela
 
+Interface web (arquivos públicos; dados só pela API, com token)
+- GET / entrega index.html; /css/** e /js/** entregam os demais arquivos
+- Login: POST /api/auth/login
+- Dispositivos: GET /api/devices?page=&size= (tamanho de página da tela:
+  20) e, para cada dispositivo da página, GET
+  /api/devices/{id}/checks?from=&to=&size=1 com o período das últimas 24
+  horas; o primeiro item é a verificação mais recente (RF-15)
+- Incidentes: GET /api/incidents?status=OPEN e GET
+  /api/incidents?status=CLOSED, com paginação
+- Logs ao redor: GET /api/incidents/{id}/logs?window=&page=&size=
+- Painel: GET /api/dashboard/uptime, /unstable e /incident-denials com
+  from e to
+- Nenhuma chamada de escrita parte da interface
+
 Erros comuns: 400 validação, 401 sem token, 403 perfil insuficiente, 404
 inexistente, 409 conflito, 413 corpo grande, 429 login bloqueado
 
@@ -137,3 +177,14 @@ inexistente, 409 conflito, 413 corpo grande, 429 login bloqueado
 - Parser de log com entrada hostil (linha gigante, caracteres de controle),
   mitigado por RN-09 e D-06
 - Dados de teste: usar apenas logs sintéticos ou públicos
+- Interface: a lista de dispositivos faz uma chamada por dispositivo para
+  a última verificação (até 21 chamadas por página de 20); aceitável para
+  demonstração, e se ficar lento a solução é uma nova decisão que acrescente
+  o último resultado na resposta de dispositivos
+- Interface: XSS por conteúdo de log ou nome de dispositivo, mitigado por
+  D-15 e D-16 e tratado no achado SF-08
+- Interface: token só em memória, então recarregar a página exige novo
+  login; custo aceito para não deixar o token em armazenamento do navegador
+- Interface: o marco M6 tem 7 tarefas e cerca de 10 a 15 horas; se
+  apertar, cortar a tela do painel (T-36) e manter dispositivos, incidentes e
+  logs ao redor

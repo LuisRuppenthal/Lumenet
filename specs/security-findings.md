@@ -109,6 +109,37 @@ tratadas pelas tarefas T-26 e T-27.
   e linha de log gigante
 - **Esperado:** 400 ou 413, sem estourar memória (RN-09)
 
+## Achados da interface web (marco M6)
+
+Estes dois achados pertencem à tarefa T-37 e não contam entre os cinco da T-26.
+
+### SF-08: XSS na exibição de dados da API
+- **Categoria:** A05:2025 Injection
+- **CWE:** CWE-79
+- **Componente:** render.js e as telas de dispositivos, incidentes e logs
+- **Regras ligadas:** RN-08, RN-16, RN-19
+- **Cenário:** cadastrar um dispositivo cujo nome é `<img src=x onerror=alert(1)>`
+  e enviar um log com `source_device` igual a `<script>alert(1)</script>`;
+  abrir as telas de dispositivos e de logs ao redor do incidente
+- **Esperado:** o texto aparece literal e nada executa; a CSP bloqueia scripts
+  inline mesmo que um deles chegue à página
+- **Teste:** varredura dos arquivos de `static` (T-32) e roteiro manual com os
+  dois casos acima, registrado no README
+- **Status:** candidato
+
+### SF-09: Armazenamento inseguro do token
+- **Categoria:** Authentication Failures (confirmar o número da categoria em
+  owasp.org/Top10)
+- **CWE:** CWE-922
+- **Componente:** api.js e login.js
+- **Regras ligadas:** RN-17, RN-18
+- **Cenário:** após o login, inspecionar localStorage, sessionStorage, cookies
+  e a URL; recarregar a página
+- **Esperado:** nada é guardado em nenhum desses lugares e a página pede novo
+  login ao recarregar
+- **Teste:** varredura dos arquivos de `static` (T-32) e roteiro manual
+- **Status:** candidato
+
 ## Modelo do registro no README (tarefa T-27)
 Para cada achado confirmado: o que era, como reproduzir, o teste que prova e a
 correção, citando o identificador (SF-xx).

@@ -32,6 +32,13 @@
 | T-28 | Métrica: disponibilidade por dispositivo | RF-13, RF-13a, RF-13b, RF-13e, D-09 | T-12, T-24 | Teste com período conhecido confere o percentual bem-sucedido sobre todas as verificações iniciadas e devolve disponibilidade nula para dispositivo sem verificações no período |
 | T-29 | Métrica: cinco dispositivos mais instáveis | RF-13, RF-13a, RF-13c | T-13, T-24 | Teste com período conhecido confere a contagem de incidentes pela abertura no período, a ordem, o limite de cinco dispositivos e o desempate pelo nome |
 | T-30 | Métrica: incidentes com logs de negação ao redor | RF-13, RF-13a, RF-13d, RN-10, RN-15 | T-21, T-24 | Teste com período conhecido confere a contagem somente de DENY e DROP na janela inclusiva de cada incidente |
+| T-31 | Servir a interface e a tela de login | RF-16, RN-17, RN-18, RN-20, D-13, D-14, D-17 | T-24, T-25 | `GET /` responde 200 sem token e a API continua respondendo 401 sem token; login válido guarda o token só em memória; credencial errada mostra mensagem genérica; 429 mostra o bloqueio temporário; teste de integração cobre arquivos públicos e rotas protegidas |
+| T-32 | Cabeçalhos de segurança, CSP e varredura de padrões perigosos | RN-16, RN-17, RN-19, D-15, D-16 | T-31 | Teste de integração confere a Content-Security-Policy e os demais cabeçalhos nas respostas da interface; teste varre `static` e falha se achar innerHTML, outerHTML, insertAdjacentHTML, document.write, eval, localStorage, sessionStorage ou document.cookie; não há script nem estilo inline |
+| T-33 | Tela de dispositivos | RF-16, RF-02, RF-07, RN-16 | T-32 | Lista paginada com nome, tipo, resultado da última verificação (últimas 24 horas) e latência; dispositivo sem verificação mostra "sem verificações recentes"; estado vazio e erro da API tratados; ação de atualizar |
+| T-34 | Tela de incidentes | RF-16, RF-07, RN-16, RN-18 | T-32 | Lista de abertos e de fechados com dispositivo, abertura e fechamento; paginação; resposta 401 volta ao login sem dados na tela |
+| T-35 | Logs ao redor do incidente na tela | RF-16, RF-10, RN-08, RN-16 | T-34 | Mostra os logs da janela escolhida (1 a 60 minutos, padrão 5) com paginação e exibe a mensagem da API para janela inválida; log e dispositivo com HTML ou script aparecem como texto e não executam, conforme roteiro manual registrado |
+| T-36 | Tela do painel | RF-16, RF-13, RF-13a, RF-13e | T-32 | Mostra as três métricas para o período escolhido (padrão 24 horas); disponibilidade nula aparece como "sem dados" |
+| T-37 | Registrar os achados SF-08 e SF-09 e documentar a interface | RF-16, security-findings.md (SF-08, SF-09) | T-35, T-36 | SF-08 e SF-09 têm teste ou roteiro que reproduz o risco e estado registrado (corrigido ou não reproduzido); README explica como acessar a interface e traz prints ou GIF com dados sintéticos |
 
 ## Marcos
 
@@ -43,7 +50,12 @@
 | M3 | T-22 a T-24 | 15/02 |
 | M4 | T-25 a T-27 | 05/03 |
 | M5 | T-28 a T-30 | 20/04 |
+| M6 | T-31 a T-37 | 31/01 |
 
 Corte de segurança: se o M2 não estiver pronto em 31/01, reduzir para
 analisador de arquivos de exemplo, sem endpoint de ingestão, e manter o
 monitor como destaque.
+
+Corte de segurança do M6: se o tempo apertar, cortar a T-36 (painel); a
+interface mantém dispositivos, incidentes e logs ao redor, que são o
+diferencial do projeto.
