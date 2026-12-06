@@ -1,5 +1,10 @@
 import { ApiError, login, logout } from "./api.js";
+import {
+    initializeDevicesPage,
+    resetDevicesPage
+} from "./devices.js";
 
+const loginPanel = document.querySelector("#login-panel");
 const form = document.querySelector("#login-form");
 const usernameInput = document.querySelector("#username");
 const passwordInput = document.querySelector("#password");
@@ -8,7 +13,8 @@ const loginButton = document.querySelector("#login-button");
 const authenticatedPanel = document.querySelector("#authenticated-panel");
 const logoutButton = document.querySelector("#logout-button");
 
-if (!(form instanceof HTMLFormElement)
+if (!(loginPanel instanceof HTMLElement)
+        || !(form instanceof HTMLFormElement)
         || !(usernameInput instanceof HTMLInputElement)
         || !(passwordInput instanceof HTMLInputElement)
         || !(message instanceof HTMLElement)
@@ -26,9 +32,10 @@ form.addEventListener("submit", async event => {
     try {
         await login(usernameInput.value.trim(), passwordInput.value);
         passwordInput.value = "";
-        form.hidden = true;
+        loginPanel.hidden = true;
         authenticatedPanel.hidden = false;
         message.textContent = "";
+        initializeDevicesPage();
     } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
             message.textContent = "Usuário ou senha inválidos.";
@@ -44,15 +51,17 @@ form.addEventListener("submit", async event => {
 
 logoutButton.addEventListener("click", () => {
     logout();
+    resetDevicesPage();
     authenticatedPanel.hidden = true;
-    form.hidden = false;
+    loginPanel.hidden = false;
     message.textContent = "";
     usernameInput.focus();
 });
 
 window.addEventListener("auth-expired", () => {
+    resetDevicesPage();
     authenticatedPanel.hidden = true;
-    form.hidden = false;
+    loginPanel.hidden = false;
     passwordInput.value = "";
     message.textContent = "Sua sessão expirou. Entre novamente.";
     usernameInput.focus();

@@ -3,36 +3,80 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Lumenet | Entrar</title>
+    <title>Lumenet</title>
     <link rel="stylesheet" href="/css/app.css">
     <script type="module" src="/js/login.js"></script>
 </head>
 <body>
-<main class="login-card">
-    <header class="brand">
-        <p class="eyebrow">Monitoramento de rede</p>
-        <h1>Lumenet</h1>
-    </header>
+<main class="page-shell">
+    <section id="login-panel" class="login-card">
+        <header class="brand">
+            <p class="eyebrow">Monitoramento de rede</p>
+            <h1>Lumenet</h1>
+        </header>
 
-    <form id="login-form" novalidate>
-        <h2>Entrar</h2>
-        <p class="description">Acesse sua conta para consultar o sistema.</p>
+        <form id="login-form" novalidate>
+            <h2>Entrar</h2>
+            <p class="description">Acesse sua conta para consultar o sistema.</p>
 
-        <label for="username">Usuário</label>
-        <input id="username" name="username" type="text" autocomplete="username" required>
+            <label for="username">Usuário</label>
+            <input id="username" name="username" type="text"
+                   autocomplete="username" required>
 
-        <label for="password">Senha</label>
-        <input id="password" name="password" type="password"
-               autocomplete="current-password" required>
+            <label for="password">Senha</label>
+            <input id="password" name="password" type="password"
+                   autocomplete="current-password" required>
 
-        <p id="login-message" class="message" role="status" aria-live="polite"></p>
-        <button id="login-button" type="submit">Entrar</button>
-    </form>
+            <p id="login-message" class="message" role="status" aria-live="polite"></p>
+            <button id="login-button" type="submit">Entrar</button>
+        </form>
+    </section>
 
-    <section id="authenticated-panel" hidden aria-live="polite">
-        <h2>Acesso confirmado</h2>
-        <p class="description">Sua sessão está ativa nesta página.</p>
-        <button id="logout-button" class="secondary-button" type="button">Sair</button>
+    <section id="authenticated-panel" class="application-card" hidden>
+        <header class="application-header">
+            <div class="brand">
+                <p class="eyebrow">Monitoramento de rede</p>
+                <h1>Lumenet</h1>
+            </div>
+            <button id="logout-button" class="secondary-button" type="button">Sair</button>
+        </header>
+
+        <section id="devices-view" aria-labelledby="devices-title">
+            <header class="devices-header">
+                <div>
+                    <h2 id="devices-title">Dispositivos</h2>
+                    <p class="description">
+                        Resultado da última verificação nas últimas 24 horas.
+                    </p>
+                </div>
+                <button id="refresh-devices-button" type="button">Atualizar</button>
+            </header>
+
+            <p id="devices-message" class="message" role="status" aria-live="polite"></p>
+
+            <div class="table-wrapper">
+                <table id="devices-table" hidden>
+                    <thead>
+                    <tr>
+                        <th scope="col">Nome</th>
+                        <th scope="col">Tipo</th>
+                        <th scope="col">Última verificação</th>
+                        <th scope="col">Latência</th>
+                    </tr>
+                    </thead>
+                    <tbody id="devices-table-body"></tbody>
+                </table>
+                <p id="devices-empty" class="empty-state" hidden></p>
+            </div>
+
+            <nav class="pagination" aria-label="Paginação de dispositivos">
+                <button id="previous-devices-page" class="secondary-button"
+                        type="button">Anterior</button>
+                <span id="devices-page-label" aria-live="polite"></span>
+                <button id="next-devices-page" class="secondary-button"
+                        type="button">Próxima</button>
+            </nav>
+        </section>
     </section>
 </main>
 </body>

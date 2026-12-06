@@ -84,12 +84,23 @@ class WebInterfaceIntegrationTest {
                 .andExpect(content().contentTypeCompatibleWith(
                         "text/javascript"
                 ));
+        mockMvc.perform(get("/js/devices.js"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(
+                        "text/javascript"
+                ));
+        mockMvc.perform(get("/js/render.js"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(
+                        "text/javascript"
+                ));
     }
 
     @Test
     void appliesSecurityHeadersToInterfaceResponses() throws Exception {
         for (String path : List.of(
-                "/", "/index.html", "/css/app.css", "/js/api.js", "/js/login.js"
+                "/", "/index.html", "/css/app.css", "/js/api.js", "/js/login.js",
+                "/js/devices.js", "/js/render.js"
         )) {
             mockMvc.perform(get(path))
                     .andExpect(status().isOk())

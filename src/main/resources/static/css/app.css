@@ -16,12 +16,17 @@ body {
     min-height: 100vh;
     margin: 0;
     display: grid;
-    place-items: center;
+    place-items: start center;
     padding: 1.5rem;
+}
+
+.page-shell {
+    width: min(100%, 70rem);
 }
 
 .login-card {
     width: min(100%, 27rem);
+    margin: min(12vh, 6rem) auto 0;
     padding: 2.5rem;
     border: 1px solid #dbe3ee;
     border-radius: 1rem;
@@ -29,8 +34,33 @@ body {
     box-shadow: 0 1.25rem 3rem rgb(15 23 42 / 9%);
 }
 
+.application-card {
+    padding: 2.5rem;
+    border: 1px solid #dbe3ee;
+    border-radius: 1rem;
+    background: #fff;
+    box-shadow: 0 1.25rem 3rem rgb(15 23 42 / 9%);
+}
+
+.application-header,
+.devices-header,
+.pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.application-header {
+    margin-bottom: 2.5rem;
+}
+
 .brand {
     margin-bottom: 2rem;
+}
+
+.application-header .brand {
+    margin-bottom: 0;
 }
 
 .eyebrow {
@@ -101,6 +131,14 @@ button {
     font-weight: 700;
 }
 
+.application-header button,
+.devices-header button,
+.pagination button {
+    width: auto;
+    min-width: 7rem;
+    padding: 0.55rem 1rem;
+}
+
 button:hover {
     background: #124bcc;
 }
@@ -126,8 +164,73 @@ button:disabled {
     background: #d7e1ef;
 }
 
+.devices-header {
+    align-items: flex-start;
+}
+
+.devices-header .description {
+    margin-bottom: 0;
+}
+
+.table-wrapper {
+    overflow-x: auto;
+    border: 1px solid #dbe3ee;
+    border-radius: 0.5rem;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+th,
+td {
+    padding: 0.85rem 1rem;
+    border-bottom: 1px solid #e7edf5;
+}
+
+th {
+    background: #f8fafc;
+    color: #52647e;
+    font-size: 0.85rem;
+}
+
+tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.empty-state {
+    margin: 0;
+    padding: 1.5rem;
+    color: #52647e;
+    text-align: center;
+}
+
+.pagination {
+    justify-content: center;
+    margin-top: 1.25rem;
+    color: #52647e;
+}
+
 @media (max-width: 30rem) {
-    .login-card {
+    .login-card,
+    .application-card {
         padding: 1.5rem;
+    }
+
+    .application-header,
+    .devices-header {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .pagination {
+        justify-content: space-between;
+        gap: 0.5rem;
+    }
+
+    .pagination button {
+        min-width: 0;
     }
 }
