@@ -123,9 +123,11 @@ Estes dois achados pertencem à tarefa T-37 e não contam entre os cinco da T-26
   abrir as telas de dispositivos e de logs ao redor do incidente
 - **Esperado:** o texto aparece literal e nada executa; a CSP bloqueia scripts
   inline mesmo que um deles chegue à página
-- **Teste:** varredura dos arquivos de `static` (T-32) e roteiro manual com os
-  dois casos acima, registrado no README
-- **Status:** candidato
+- **Teste:** `render.security.test.mjs` verifica que nome de dispositivo e
+  origem de log são atribuídos como texto; `StaticAssetsSecurityTest` varre os
+  arquivos de `static`; roteiro manual documentado no README
+- **Status:** não reproduzido; os testes confirmam renderização como texto e
+  ausência dos padrões proibidos
 
 ### SF-09: Armazenamento inseguro do token
 - **Categoria:** Authentication Failures (confirmar o número da categoria em
@@ -137,8 +139,12 @@ Estes dois achados pertencem à tarefa T-37 e não contam entre os cinco da T-26
   e a URL; recarregar a página
 - **Esperado:** nada é guardado em nenhum desses lugares e a página pede novo
   login ao recarregar
-- **Teste:** varredura dos arquivos de `static` (T-32) e roteiro manual
-- **Status:** candidato
+- **Teste:** `api.test.mjs` verifica que o token só é enviado pelo módulo em
+  memória e deixa de ser enviado após logout; `StaticAssetsSecurityTest`
+  verifica ausência de localStorage, sessionStorage e document.cookie; roteiro
+  manual documentado no README
+- **Status:** não reproduzido; os testes confirmam token em memória e ausência
+  das APIs de armazenamento proibidas
 
 ## Modelo do registro no README (tarefa T-27)
 Para cada achado confirmado: o que era, como reproduzir, o teste que prova e a

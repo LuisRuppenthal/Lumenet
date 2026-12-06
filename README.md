@@ -22,7 +22,8 @@ para ajudar a investigar o que aconteceu.
 - Autenticação por token JWT e perfis **ADMIN** e **READER**
 - Lista de CIDRs permitidos para controlar os alvos que podem ser monitorados
 
-O projeto oferece uma API REST; não inclui uma interface gráfica.
+O projeto também inclui uma interface web para consultar dispositivos,
+incidentes, logs próximos a incidentes e métricas.
 
 ---
 
@@ -104,6 +105,7 @@ docker compose up -d --build
 A API ficará disponível em:
 
 - **API:** http://localhost:8080
+- **Interface web:** http://localhost:8080/
 
 O Docker Compose inicia o PostgreSQL, aguarda o banco ficar saudável e então
 inicia a aplicação. O Flyway aplica as migrations automaticamente na
@@ -132,6 +134,39 @@ nas demais rotas da API. Os tokens expiram em 15 minutos.
   logs.
 - **READER:** pode consultar dispositivos, verificações, incidentes, logs e
   métricas, sem alterar dados.
+
+## Interface web
+
+Abra http://localhost:8080/ e entre com um dos usuários iniciais configurados
+no `.env`. A tela de dispositivos mostra a última verificação das últimas 24
+horas; a tela de incidentes permite alternar entre abertos e fechados e
+carregar os logs ao redor de cada incidente; o painel apresenta as métricas
+para o período escolhido. Use **Atualizar** para buscar os dados novamente.
+
+O token fica somente em memória na página. Ao recarregá-la, faça login
+novamente. A imagem abaixo ilustra a tela com dados sintéticos:
+
+![Interface Lumenet com dados sintéticos](src/main/resources/static/images/interface-sintetica.svg)
+
+### Verificação manual dos achados da interface
+
+Os testes automatizados de SF-08 e SF-09 passaram e os achados ficaram
+registrados como **não reproduzidos**. O roteiro abaixo permite conferi-los
+manualmente em ambiente local isolado; os testes correspondentes são
+`render.security.test.mjs`, `api.test.mjs` e `StaticAssetsSecurityTest`.
+
+- **SF-08 — XSS na exibição de dados:** em um ambiente de teste com um alvo
+  autorizado, crie um dispositivo de nome literal
+  `<img src=x onerror=alert(1)>`. Gere um incidente de teste e envie um log
+  sintético cuja origem seja `<script>alert(1)</script>`. Abra Dispositivos e,
+  depois, Incidentes → **Ver logs** → **Carregar logs**. Os valores devem
+  aparecer como texto, sem executar código ou abrir diálogo; confira também a
+  CSP na resposta da página. Não use dados ou destinos reais.
+- **SF-09 — armazenamento inseguro do token:** faça login e confira as abas
+  Application/Storage e Network das ferramentas do navegador. O token não
+  deve aparecer em localStorage, sessionStorage, cookies ou URL; a chamada
+  autenticada o envia no cabeçalho Authorization. Recarregue a página: o
+  formulário de login deve reaparecer, sem dados autenticados até novo login.
 
 ---
 

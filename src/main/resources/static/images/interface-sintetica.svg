@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 760" role="img" aria-labelledby="title description">
+    <title id="title">Interface Lumenet com dispositivos de demonstração</title>
+    <desc id="description">Tela de dispositivos com nomes e resultados sintéticos.</desc>
+    <rect width="1280" height="760" fill="#f1f5f9"/>
+    <rect x="36" y="28" width="1208" height="704" rx="18" fill="#ffffff" stroke="#dbe3ee"/>
+    <text x="76" y="82" fill="#52647e" font-family="Arial, sans-serif" font-size="15" font-weight="700" letter-spacing="1.5">MONITORAMENTO DE REDE</text>
+    <text x="76" y="128" fill="#155eef" font-family="Arial, sans-serif" font-size="38" font-weight="700">Lumenet</text>
+    <rect x="1120" y="54" width="84" height="42" rx="8" fill="#e8eef7"/>
+    <text x="1162" y="81" text-anchor="middle" fill="#172033" font-family="Arial, sans-serif" font-size="16" font-weight="700">Sair</text>
+    <rect x="76" y="160" width="136" height="46" rx="8" fill="#155eef"/>
+    <text x="144" y="189" text-anchor="middle" fill="#ffffff" font-family="Arial, sans-serif" font-size="16" font-weight="700">Dispositivos</text>
+    <rect x="222" y="160" width="116" height="46" rx="8" fill="#e8eef7"/>
+    <text x="280" y="189" text-anchor="middle" fill="#172033" font-family="Arial, sans-serif" font-size="16" font-weight="700">Incidentes</text>
+    <rect x="348" y="160" width="90" height="46" rx="8" fill="#e8eef7"/>
+    <text x="393" y="189" text-anchor="middle" fill="#172033" font-family="Arial, sans-serif" font-size="16" font-weight="700">Painel</text>
+    <path d="M76 220H1204" stroke="#dbe3ee"/>
+    <text x="76" y="276" fill="#172033" font-family="Arial, sans-serif" font-size="27" font-weight="700">Dispositivos</text>
+    <text x="76" y="307" fill="#52647e" font-family="Arial, sans-serif" font-size="16">Resultado da última verificação nas últimas 24 horas.</text>
+    <rect x="1088" y="252" width="116" height="44" rx="8" fill="#155eef"/>
+    <text x="1146" y="280" text-anchor="middle" fill="#ffffff" font-family="Arial, sans-serif" font-size="15" font-weight="700">Atualizar</text>
+    <rect x="76" y="340" width="1128" height="252" rx="8" fill="#ffffff" stroke="#dbe3ee"/>
+    <path d="M76 398H1204M76 494H1204" stroke="#e7edf5"/>
+    <rect x="77" y="341" width="1126" height="57" rx="7" fill="#f8fafc"/>
+    <text x="100" y="376" fill="#52647e" font-family="Arial, sans-serif" font-size="15" font-weight="700">NOME</text>
+    <text x="462" y="376" fill="#52647e" font-family="Arial, sans-serif" font-size="15" font-weight="700">TIPO</text>
+    <text x="688" y="376" fill="#52647e" font-family="Arial, sans-serif" font-size="15" font-weight="700">ÚLTIMA VERIFICAÇÃO</text>
+    <text x="1000" y="376" fill="#52647e" font-family="Arial, sans-serif" font-size="15" font-weight="700">LATÊNCIA</text>
+    <text x="100" y="454" fill="#172033" font-family="Arial, sans-serif" font-size="17">roteador-demo-01</text>
+    <text x="462" y="454" fill="#172033" font-family="Arial, sans-serif" font-size="17">ROUTER</text>
+    <circle cx="698" cy="447" r="6" fill="#16803c"/>
+    <text x="714" y="454" fill="#172033" font-family="Arial, sans-serif" font-size="17">Sucesso</text>
+    <text x="1000" y="454" fill="#172033" font-family="Arial, sans-serif" font-size="17">18 ms</text>
+    <text x="100" y="550" fill="#172033" font-family="Arial, sans-serif" font-size="17">servidor-demo-01</text>
+    <text x="462" y="550" fill="#172033" font-family="Arial, sans-serif" font-size="17">SERVER</text>
+    <circle cx="698" cy="543" r="6" fill="#b42318"/>
+    <text x="714" y="550" fill="#172033" font-family="Arial, sans-serif" font-size="17">Falha</text>
+    <text x="1000" y="550" fill="#172033" font-family="Arial, sans-serif" font-size="17">42 ms</text>
+    <rect x="490" y="632" width="112" height="42" rx="8" fill="#e8eef7"/>
+    <text x="546" y="659" text-anchor="middle" fill="#172033" font-family="Arial, sans-serif" font-size="15" font-weight="700">Anterior</text>
+    <text x="640" y="659" text-anchor="middle" fill="#52647e" font-family="Arial, sans-serif" font-size="15">Página 1</text>
+    <rect x="678" y="632" width="112" height="42" rx="8" fill="#e8eef7"/>
+    <text x="734" y="659" text-anchor="middle" fill="#172033" font-family="Arial, sans-serif" font-size="15" font-weight="700">Próxima</text>
+    <text x="76" y="704" fill="#52647e" font-family="Arial, sans-serif" font-size="13">Demonstração visual com dados sintéticos</text>
+</svg>
