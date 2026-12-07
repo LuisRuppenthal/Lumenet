@@ -84,6 +84,15 @@ Implementa a especificação do Lumenet, respeitando a constituição do projeto
   uma única vez como compatibilidade; a marca de bootstrap e a importação são
   atômicas e auditadas como SYSTEM; depois disso, o banco prevalece e a
   variável não é fallback (RN-23)
+- D-20: estabilidade de endereços DHCP é responsabilidade operacional da equipe
+  da rede. A documentação oferece um procedimento manual independente de
+  fabricante: confirmar MAC, verificar concessões/reservas/conflitos e associar
+  o MAC a um IP disponível e autorizado. Quem não administra o roteador pode
+  encaminhar esses dados ao responsável sem compartilhar credenciais. Um nome
+  DNS local atualizado pelo roteador é alternativa. O nome no Lumenet é somente
+  um rótulo; a reserva é vinculada ao MAC. Não há integração, coleta de
+  credenciais nem alteração automática de reservas ou concessões. Após a
+  manutenção, a pessoa atualiza o `Host` se necessário e verifica conectividade.
 
 ## Modelo de dados
 Device
@@ -235,6 +244,10 @@ inexistente, 409 conflito, 413 corpo grande, 429 login bloqueado
   tarefas. Se o M1 apertar, adiar T-14 e T-16 para janeiro antes de cortar
   testes
 - Corrida na abertura de incidente, mitigada por D-04
+- Mudança de IP por DHCP pode fazer um dispositivo monitorado deixar de
+  responder no endereço cadastrado; orientar reserva DHCP ou DNS local e
+  encaminhamento ao administrador quando necessário, sem associação automática
+  no Lumenet (D-20)
 - Crescimento das tabelas check_result e log_event sem política de limpeza;
   proposta de retenção de 90 dias, fora de escopo por ora
 - SSRF e DNS rebinding na verificação, mitigados por D-05; a política dinâmica

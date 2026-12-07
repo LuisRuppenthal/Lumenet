@@ -46,6 +46,9 @@
 | T-42 | Administrar CIDRs e consultar auditoria pela API | RF-15, RF-18, RN-13, RN-24, RN-25 | T-24, T-40, T-41 | GET lista CIDRs e GET de auditoria usam paginação de RF-15; POST adiciona e DELETE remove; todas as rotas exigem ADMIN (401 sem token, 403 para READER); API valida IPv4/IPv6 literal, normaliza, recusa inválido, duplicado, acima de 256 endereços e faixas que incluem destinos bloqueados por RN-02; alteração e auditoria ocorrem na mesma transação; não há rota para editar/apagar auditoria; testes de integração cobrem caminho feliz, autorização, validação, persistência e trilha |
 | T-43 | Gerenciar CIDRs pela interface ADMIN | RF-16, RF-18, RN-16, RN-21, RN-24 | T-31, T-32, T-42 | ADMIN consegue listar, adicionar e remover CIDRs e consultar auditoria; inclusão exibe rede normalizada e número de endereços e exige confirmação; remoção exige confirmação e avisa que dispositivos podem deixar de ser verificados; cancelar não chama a API; erros são apresentados sem perder o valor digitado; READER não vê os controles e a API recusa chamadas diretas; dados são renderizados como texto; testes cobrem fluxos e erros |
 | T-44 | Documentar gestão e migração de CIDRs | RF-18, RN-23, RN-24, RN-25, RN-26 | T-40, T-41, T-42, T-43 | README explica configuração inicial pela interface, limites e bloqueios, autorização ADMIN, auditoria, efeito da remoção e persistência sem reinício; documenta a importação única de instalações existentes; `LUMENET_ALLOWED_TARGET_CIDRS` deixa de ser apresentado como configuração normal e é removido do `.env.example`; contratos da API são atualizados e o pipeline relevante passa |
+| T-45 | Documentar manutenção de endereços DHCP | RF-19, D-20 | T-44 | README explica que o nome cadastrado é um rótulo e que a reserva é vinculada ao MAC; documenta um fluxo manual independente de fabricante, sem presumir nomes de dispositivos ou modelos de roteador antecipadamente; recomenda verificar MAC, concessões, reservas, conflitos e CIDR autorizado; oferece alternativa DNS local; explica que quem não administra o roteador encaminha uma solicitação ao responsável sem credenciais; esclarece que o Lumenet não integra com roteadores nem consulta concessões |
+| T-46 | Solicitar ou criar reserva DHCP | RF-19, D-20 | T-45 | No momento da manutenção, selecionar os dispositivos pelo nome cadastrado no Lumenet; confirmar o MAC na lista de clientes DHCP ou no próprio aparelho; verificar concessões, reservas e conflitos; solicitar ao administrador ou associar o MAC a um IP disponível dentro de um CIDR autorizado; se a pessoa não tiver acesso administrativo, preparar solicitação com rótulo, endereço cadastrado, MAC confirmado, IP pretendido e CIDR; não incluir nem registrar credenciais |
+| T-47 | Atualizar e validar endereços DHCP no Lumenet | RF-19, D-20 | T-46 | Após a reserva, renovar a concessão no dispositivo sem reiniciar toda a rede como procedimento padrão e confirmar o IP recebido; quando necessário, atualizar o `Host` cadastrado por `PUT /api/devices/{id}` ou cadastrar o dispositivo após a reserva; para DNS local, confirmar que o nome resolve para endereço autorizado; executar uma verificação para confirmar conectividade |
 
 ## Marcos
 
@@ -58,7 +61,8 @@
 | M4 | T-25 a T-27 | 05/03 |
 | M5 | T-28 a T-30 | 20/04 |
 | M6 | T-31 a T-39 | 31/01 |
-| M7 | T-40 a T-44 | A definir |
+| M7 | T-40 a T-45 | A definir |
+| M8 | T-46 a T-47 | Após selecionar os dispositivos para monitoramento |
 
 Corte de segurança: se o M2 não estiver pronto em 31/01, reduzir para
 analisador de arquivos de exemplo, sem endpoint de ingestão, e manter o

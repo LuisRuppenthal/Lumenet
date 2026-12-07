@@ -362,14 +362,18 @@ uma única rede autorizada ou acima dos limites são recusados. A resposta não
 cria dispositivos; escolha um IP para preencher o endereço do formulário manual e confirme o cadastro para que `POST /api/devices` aplique
 novamente a política de alvos.
 
-Para identificar melhor um equipamento ou evitar que uma mudança de IP pelo
-DHCP interrompa o monitoramento, configure uma reserva DHCP no roteador e
-cadastre o endereço reservado. Se o roteador mantiver DNS local atualizado com
-as concessões DHCP, também é possível cadastrar o nome DNS local em vez do IP;
-ele precisa continuar resolvendo para um endereço dentro de um CIDR autorizado.
-Sem hostname/DNS local, identificação de MAC ou integração específica com o
-roteador, um IP sozinho não revela de forma confiável o tipo ou o nome do
-dispositivo.
+O campo **Nome** do Lumenet é um rótulo escolhido por você; ele não identifica
+o dispositivo na rede nem faz o monitoramento acompanhar uma mudança de IP. A
+reserva DHCP é associada pelo roteador ao MAC do aparelho. Para evitar que uma
+mudança de IP interrompa o monitoramento, associe no roteador o MAC do aparelho
+a um IP disponível dentro de um CIDR autorizado e cadastre esse IP no Lumenet.
+
+Se o roteador mantiver DNS local atualizado com as concessões DHCP, também é
+possível cadastrar esse nome DNS em vez do IP; ele precisa continuar
+resolvendo para um endereço dentro de um CIDR autorizado. O Lumenet não cria
+reservas DHCP, consulta concessões do roteador nem remapeia dispositivos
+automaticamente. Sem reserva DHCP nem DNS local atualizado, o dispositivo
+continua apontando para o endereço antigo e pode deixar de ser monitorado.
 
 ### Ingestão de logs
 

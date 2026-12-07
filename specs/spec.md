@@ -36,6 +36,9 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
 - Como administrador, quero administrar os CIDRs autorizados pela interface,
   para controlar os alvos permitidos sem editar variáveis de ambiente e
   consultar o histórico dessas alterações
+- Como administrador, quero manter endereços DHCP estáveis para os dispositivos
+  monitorados, para evitar que uma concessão nova interrompa as verificações e
+  saber como proceder mesmo sem acesso administrativo ao roteador
 
 ## Requisitos funcionais
 - RF-01: o administrador cadastra um dispositivo informando nome, endereço,
@@ -171,6 +174,31 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
     ser importados uma única vez durante o primeiro bootstrap do banco; a
     importação é registrada como ação do sistema, e depois disso o banco é a
     única fonte da política, inclusive quando a lista for esvaziada
+- RF-19: a documentação operacional orienta, de forma independente de
+  fabricante, como investigar e manter estável o endereço de dispositivos
+  monitorados que usam DHCP
+  - a pessoa escolhe os dispositivos no momento da manutenção; não é necessário
+    definir nomes ou modelos de roteador previamente
+  - a recomendação é solicitar ao administrador da rede uma reserva DHCP que
+    associe o MAC confirmado do aparelho a um IP disponível dentro de um CIDR
+    autorizado
+  - antes da reserva, deve-se conferir concessões, reservas e conflitos; o
+    procedimento varia entre fabricantes e a documentação não presume uma
+    interface ou API específica de roteador
+  - quem não administra o roteador pode encaminhar uma solicitação ao
+    responsável da rede com o rótulo do dispositivo, endereço cadastrado,
+    MAC confirmado, IP pretendido e CIDR autorizado; a solicitação não inclui
+    credenciais
+  - como alternativa à reserva, pode ser usado um nome DNS local quando o
+    roteador atualiza esse nome conforme a concessão DHCP e ele resolve para
+    um endereço dentro de um CIDR autorizado
+  - o nome digitado no cadastro é apenas um rótulo; não identifica o aparelho
+    nem permite acompanhar sozinho uma mudança de IP. A reserva é associada
+    ao MAC
+  - o Lumenet não configura roteadores, não consulta concessões DHCP, não
+    coleta credenciais de roteador e não remapeia dispositivos
+    automaticamente; após a manutenção, a pessoa atualiza o `Host` cadastrado
+    quando necessário e executa uma verificação
 
 ## Regras de negócio
 - RN-01: o nome do dispositivo é único em todo o sistema
@@ -327,6 +355,12 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   com uma política parcialmente importada
 - Auditoria de CIDRs: continua disponível após reinício e não pode ser
   alterada ou removida pela API
+- Endereço concedido por DHCP muda sem reserva nem DNS local atualizado:
+  o dispositivo continua apontando para o endereço cadastrado anteriormente;
+  o sistema não o associa automaticamente ao novo IP
+- Pessoa sem acesso administrativo ao roteador: pode preparar uma solicitação
+  sem credenciais para o responsável da rede; o sistema não tenta aplicar a
+  reserva
 - Dispositivo sem verificação nas últimas 24 horas: mostrar "sem
   verificações recentes", sem cor de sucesso nem de falha
 - Disponibilidade nula no painel: mostrar "sem dados", e não 0%
@@ -345,6 +379,9 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   bootstrap legado inicial
 - Descoberta recorrente ou iniciada automaticamente e cadastro automático dos
   candidatos encontrados
+- Integração com roteadores ou servidores DHCP para criar reservas, consultar
+  concessões, identificar dispositivos por MAC ou remapear IPs automaticamente;
+  o sistema não solicita nem armazena credenciais de roteador
 - Atualização automática dos dados da interface; a pessoa atualiza
   manualmente
 - Cadastro de usuários pela API; os usuários iniciais vêm de configuração
@@ -384,6 +421,10 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   a validação não depende da interface
 - Uma instalação anterior importa seus CIDRs de ambiente no máximo uma vez;
   depois do bootstrap, o banco prevalece mesmo se a lista for esvaziada
+- O README documenta um fluxo DHCP independente de fabricante, incluindo
+  conferência de MAC, IP e conflitos, encaminhamento ao administrador sem
+  credenciais, alternativa de DNS local e atualização/verificação do `Host`;
+  deixa claro que o Lumenet não altera configurações do roteador
 - As três métricas do painel batem com os dados de um conjunto de teste
 - Após reiniciar a aplicação, os dados persistidos continuam disponíveis
 - Sem login, a interface não mostra nenhum dado do sistema; com usuário e
