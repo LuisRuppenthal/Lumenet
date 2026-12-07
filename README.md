@@ -373,8 +373,8 @@ Como o procedimento e os nomes das opções variam entre fabricantes, use este
 fluxo manual sem presumir um modelo de roteador ou nomes de dispositivos com
 antecedência:
 
-1. No momento da manutenção, escolha no Lumenet o dispositivo cujo endereço
-   precisa ser mantido estável.
+1. No momento da manutenção, selecione pelo nome cadastrado no Lumenet o
+   dispositivo cujo endereço precisa ser mantido estável.
 2. Confirme o MAC na lista de clientes DHCP do roteador ou diretamente no
    próprio aparelho; não deduza o MAC pelo nome cadastrado.
 3. Antes de solicitar ou criar a reserva, confira as concessões DHCP existentes,
