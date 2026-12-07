@@ -392,6 +392,31 @@ endereço dentro de um CIDR autorizado. O Lumenet não integra com roteadores,
 não consulta concessões DHCP e não cria reservas nem remapeia endereços
 automaticamente.
 
+Depois que a reserva for criada:
+
+5. Renove a concessão DHCP no próprio dispositivo, pelas configurações de rede
+   do sistema operacional ou reconectando sua interface de rede. Confirme nas
+   configurações do dispositivo qual IP ele recebeu. Reiniciar toda a rede não
+   é o procedimento padrão; se a concessão não atualizar, peça ajuda ao
+   responsável pela rede.
+6. Se o IP recebido for diferente do campo `Host` no Lumenet, atualize o
+   dispositivo com `PUT /api/devices/{id}` usando um token `ADMIN`. Envie o
+   corpo completo do cadastro (`name`, `host`, `type`, `checkType`, `port`,
+   `httpPath`, `expectedStatus`, `intervalSeconds` e `timeoutMs`), preservando
+   os valores atuais dos campos que não mudaram. Se o dispositivo ainda não
+   estiver cadastrado, use `POST /api/devices` depois da reserva. A API valida
+   o novo endereço pela política de CIDRs autorizados.
+7. Se usar DNS local, confirme que o nome configurado em `Host` resolve para
+   endereço autorizado; por exemplo, no PowerShell, consulte
+   `Resolve-DnsName -Name "<nome-dns-local>"` e compare os endereços retornados
+   com os CIDRs autorizados. A política do Lumenet também valida a resolução ao
+   salvar o cadastro e ao conectar.
+8. Aguarde a próxima verificação agendada do dispositivo e atualize a lista de
+   dispositivos no Lumenet para consultar o resultado mais recente. O intervalo
+   configurado determina o tempo mínimo entre verificações; atualizar a lista
+   apenas consulta os resultados, não inicia uma verificação. Confirme que a
+   verificação ocorreu depois da manutenção e que o resultado indica sucesso.
+
 ### Ingestão de logs
 
 Envie um objeto JSON por linha com `Content-Type: application/json`:
