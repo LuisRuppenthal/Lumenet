@@ -49,8 +49,7 @@ public class Device {
     @NotNull(message = "O tipo de verificação é obrigatório")
     private CheckType checkType;
 
-    @Column(nullable = false)
-    @NotNull(message = "A porta é obrigatória")
+    @Column
     @Min(value = 1, message = "A porta deve estar entre 1 e 65535")
     @Max(value = 65535, message = "A porta deve estar entre 1 e 65535")
     private Integer port;

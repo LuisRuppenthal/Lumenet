@@ -1,9 +1,9 @@
 # Lumenet
 
 Lumenet é uma API Spring Boot para monitoramento de dispositivos de rede e
-correlação de incidentes com logs. Ela verifica disponibilidade por TCP ou
-HTTP, abre incidentes após falhas consecutivas e mantém uma interface web para
-consulta de dispositivos, incidentes e métricas.
+correlação de incidentes com logs. Ela verifica disponibilidade por TCP, HTTP
+ou ICMP, abre incidentes após falhas consecutivas e mantém uma interface web
+para consulta de dispositivos, incidentes e métricas.
 
 [![CI](https://github.com/LuisRuppenthal/Lumenet/actions/workflows/ci.yml/badge.svg)](https://github.com/LuisRuppenthal/Lumenet/actions/workflows/ci.yml)
 
@@ -27,7 +27,7 @@ consulta de dispositivos, incidentes e métricas.
 ## Funcionalidades
 
 - Cadastro, consulta, atualização e desativação de dispositivos.
-- Verificações TCP e HTTP com intervalo, timeout e registro de latência.
+- Verificações TCP, HTTP e ICMP com intervalo, timeout e registro de latência.
 - Incidente aberto após três falhas consecutivas e fechado na primeira
   recuperação ou desativação do dispositivo.
 - Ingestão em lote de até 500 linhas ou 256 KB, com rejeição individual de
@@ -45,8 +45,8 @@ consulta de dispositivos, incidentes e métricas.
 O projeto segue uma separação `Controller -> Service -> Repository`, usa JPA
 para persistência e Flyway para versionar o banco:
 
-- `device`: cadastro e validação dos alvos monitorados.
-- `check`: execuções TCP/HTTP, histórico e agendamento paralelo.
+- `- `device`: cadastro e validação dos alvos monitorados.
+- `check`: execuções TCP/HTTP/ICMP, histórico e agendamento paralelo.
 - `incident`: abertura e fechamento de incidentes.
 - `log`: ingestão, validação e consulta de eventos.
 - `dashboard`: disponibilidade e indicadores operacionais.
@@ -205,9 +205,15 @@ A interface pode ser aberta em <http://localhost:8080/>. Ela permite:
 - selecionar um período e visualizar as métricas do painel.
 
 Para cadastrar, entre com um usuário `ADMIN`, abra **Dispositivos** e selecione
-**Cadastrar dispositivo**. Informe nome, endereço, tipo, verificação, porta,
-intervalo e tempo limite. Para uma verificação HTTP, informe também o caminho;
-o status esperado é opcional. O formulário mostra erros de validação, nome
+**Cadastrar dispositivo**. Informe nome, endereço, tipo, verificação, intervalo
+e tempo limite. Os tipos incluem roteador, switch, servidor, site, computador,
+TV, câmera IP, celular e outro dispositivo. TCP e HTTP exigem uma porta; para
+ICMP (ping), a porta não se aplica. O dispositivo e a rede precisam permitir
+respostas ICMP; alguns bloqueiam ping, então use TCP/HTTP se houver um serviço
+acessível. A verificação ICMP usa a API de alcance da JVM, cujo comportamento
+depende do sistema e das permissões: ela pode recorrer ao TCP Echo na porta 7.
+Para uma verificação HTTP, informe também o caminho; o status esperado é
+opcional. O formulário mostra erros de validação, nome
 duplicado e endereço fora dos CIDRs permitidos sem apagar os dados informados.
 Após o cadastro, a lista é atualizada. Usuários `READER` não veem a ação, e a
 API também impede o cadastro para esse perfil.
@@ -334,14 +340,18 @@ auditoria. A política atualizada é usada sem reinício.
 
 Valores aceitos:
 
-- `type`: `ROUTER`, `SWITCH`, `SERVER`, `SITE`.
-- `checkType`: `TCP`, `HTTP`.
+- `type`: `ROUTER`, `SWITCH`, `SERVER`, `SITE`, `COMPUTER`, `TV`,
+  `IP_CAMERA`, `MOBILE`, `OTHER`.
+- `checkType`: `TCP`, `HTTP`, `ICMP`.
 - `intervalSeconds`: mínimo de 10.
 - `timeoutMs`: entre 100 e 10000.
-- `port`: entre 1 e 65535.
+- `port`: entre 1 e 65535 para TCP/HTTP; `null` para ICMP.
 
 Para HTTP, informe `httpPath` e, opcionalmente, `expectedStatus` entre 100 e
-599. O host também precisa ser aprovado pela política de CIDRs.
+599. O ICMP não usa porta no cadastro, mas a resposta pode ser bloqueada pelo
+dispositivo, firewall ou ambiente onde o Lumenet está sendo executado. A JVM
+pode recorrer ao TCP Echo na porta 7, conforme o sistema e as permissões. O host
+também precisa ser aprovado pela política de CIDRs.
 
 ### Descoberta de dispositivos
 

@@ -94,6 +94,11 @@
                             <option value="SWITCH">Switch</option>
                             <option value="SERVER">Servidor</option>
                             <option value="SITE">Site</option>
+                            <option value="COMPUTER">Computador</option>
+                            <option value="TV">TV</option>
+                            <option value="IP_CAMERA">Câmera IP</option>
+                            <option value="MOBILE">Celular</option>
+                            <option value="OTHER">Outro dispositivo</option>
                         </select>
                     </div>
                     <div>
@@ -101,9 +106,10 @@
                         <select id="device-check-type" name="checkType" required>
                             <option value="TCP">TCP</option>
                             <option value="HTTP">HTTP</option>
+                            <option value="ICMP">ICMP (Ping)</option>
                         </select>
                     </div>
-                    <div>
+                    <div id="device-port-field">
                         <label for="device-port">Porta</label>
                         <input id="device-port" name="port" type="number"
                                min="1" max="65535" value="443" required>
@@ -127,6 +133,11 @@
                                type="number" min="100" max="599">
                     </div>
                 </div>
+                <p class="description">
+                    ICMP não usa porta. O dispositivo ou a rede precisa permitir
+                    respostas a ping. Dependendo do ambiente, a JVM pode usar
+                    TCP Echo (porta 7) como alternativa.
+                </p>
                 <p id="device-form-message" class="message" role="status"
                    aria-live="polite"></p>
                 <div class="device-form-actions">

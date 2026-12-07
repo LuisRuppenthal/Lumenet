@@ -86,6 +86,36 @@ class DeviceValidatorTest {
     }
 
     @Test
+    void acceptsIcmpDeviceWithoutPortAndRequiresPortForTcp() {
+        Device icmpDevice = new Device(
+                "TV",
+                "192.0.2.10",
+                DeviceType.TV,
+                CheckType.ICMP,
+                null,
+                null,
+                null,
+                60,
+                3000
+        );
+        Device tcpDeviceWithoutPort = new Device(
+                "Computador",
+                "192.0.2.11",
+                DeviceType.COMPUTER,
+                CheckType.TCP,
+                null,
+                null,
+                null,
+                60,
+                3000
+        );
+
+        assertTrue(validator.isValid(icmpDevice));
+        assertTrue(validator.validate(tcpDeviceWithoutPort)
+                .getInvalidFields().contains("port"));
+    }
+
+    @Test
     void rejectsTimeoutAboveMaximumAndPortAboveMaximum() {
         Device device = new Device(
                 "Site público",

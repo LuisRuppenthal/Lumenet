@@ -26,6 +26,7 @@ public class CheckScheduler {
     private final DeviceRepository deviceRepository;
     private final TcpChecker tcpChecker;
     private final HttpChecker httpChecker;
+    private final IcmpChecker icmpChecker;
     private final CheckResultRepository checkResultRepository;
     private final IncidentService incidentService;
     private final Clock clock;
@@ -38,6 +39,7 @@ public class CheckScheduler {
             DeviceRepository deviceRepository,
             TcpChecker tcpChecker,
             HttpChecker httpChecker,
+            IcmpChecker icmpChecker,
             CheckResultRepository checkResultRepository,
             IncidentService incidentService
     ) {
@@ -45,6 +47,7 @@ public class CheckScheduler {
                 deviceRepository,
                 tcpChecker,
                 httpChecker,
+                icmpChecker,
                 checkResultRepository,
                 incidentService,
                 Clock.systemUTC(),
@@ -56,6 +59,7 @@ public class CheckScheduler {
             DeviceRepository deviceRepository,
             TcpChecker tcpChecker,
             HttpChecker httpChecker,
+            IcmpChecker icmpChecker,
             CheckResultRepository checkResultRepository,
             IncidentService incidentService,
             Clock clock,
@@ -64,6 +68,7 @@ public class CheckScheduler {
         this.deviceRepository = deviceRepository;
         this.tcpChecker = tcpChecker;
         this.httpChecker = httpChecker;
+        this.icmpChecker = icmpChecker;
         this.checkResultRepository = checkResultRepository;
         this.incidentService = incidentService;
         this.clock = clock;
@@ -108,9 +113,11 @@ public class CheckScheduler {
                 return;
             }
 
-            TcpCheckOutcome outcome = current.getCheckType() == CheckType.HTTP
-                    ? httpChecker.check(current)
-                    : tcpChecker.check(current);
+            TcpCheckOutcome outcome = switch (current.getCheckType()) {
+                case TCP -> tcpChecker.check(current);
+                case HTTP -> httpChecker.check(current);
+                case ICMP -> icmpChecker.check(current);
+            };
 
             if (!deviceRepository.findById(deviceId)
                     .map(device -> device.isEnabled())

@@ -58,4 +58,23 @@ class DeviceMigrationTest {
                         UUID.randomUUID(), "Router 1", "192.0.2.2", "ROUTER", true,
                         "TCP", 80, 10, 1000, 0));
     }
+
+    @Test
+    void migrationAllowsIcmpWithoutPortAndRejectsTcpWithoutPort() {
+        String insertSql = """
+                INSERT INTO device (
+                    id, name, host, type, enabled, check_type, port,
+                    interval_seconds, timeout_ms, consecutive_failures, created_at_utc
+                ) VALUES (?, ?, ?, ?, ?, ?, CAST(? AS INTEGER), ?, ?, ?, CURRENT_TIMESTAMP)
+                """;
+
+        jdbcTemplate.update(insertSql,
+                UUID.randomUUID(), "TV ICMP", "192.0.2.10", "TV", true,
+                "ICMP", null, 60, 3000, 0);
+
+        assertThrows(DataIntegrityViolationException.class,
+                () -> jdbcTemplate.update(insertSql,
+                        UUID.randomUUID(), "TCP without port", "192.0.2.11", "COMPUTER",
+                        true, "TCP", null, 60, 3000, 0));
+    }
 }

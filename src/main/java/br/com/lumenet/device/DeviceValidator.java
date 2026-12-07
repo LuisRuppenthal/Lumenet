@@ -42,6 +42,15 @@ public class DeviceValidator {
             fieldErrors.computeIfAbsent(field, ignored -> new ArrayList<>())
                     .add(violation.getMessage());
         }
+        if (device.getCheckType() == CheckType.ICMP && device.getPort() != null) {
+            fieldErrors.computeIfAbsent("port", ignored -> new ArrayList<>())
+                    .add("A verificação ICMP não usa porta");
+        } else if (device.getCheckType() != null
+                && device.getCheckType() != CheckType.ICMP
+                && device.getPort() == null) {
+            fieldErrors.computeIfAbsent("port", ignored -> new ArrayList<>())
+                    .add("A porta é obrigatória para verificações TCP e HTTP");
+        }
         String targetRejection = allowedTargetPolicy.rejectionReason(device.getHost());
         if (targetRejection != null) {
             fieldErrors.computeIfAbsent("host", ignored -> new ArrayList<>())

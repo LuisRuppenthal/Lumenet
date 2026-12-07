@@ -84,6 +84,33 @@ class DeviceControllerIntegrationTest {
     }
 
     @Test
+    void createsTvWithIcmpAndNoPort() throws Exception {
+        mockMvc.perform(post("/api/devices")
+                        .contentType(JSON_MEDIA_TYPE)
+                        .content("""
+                                {
+                                  "name": "Living room TV",
+                                  "host": "192.0.2.10",
+                                  "type": "TV",
+                                  "checkType": "ICMP",
+                                  "port": null,
+                                  "httpPath": null,
+                                  "expectedStatus": null,
+                                  "intervalSeconds": 60,
+                                  "timeoutMs": 3000
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.type").value("TV"))
+                .andExpect(jsonPath("$.checkType").value("ICMP"))
+                .andExpect(jsonPath("$.port").value(org.hamcrest.Matchers.nullValue()));
+
+        Device saved = deviceRepository.findAll().getFirst();
+        org.junit.jupiter.api.Assertions.assertEquals(DeviceType.TV, saved.getType());
+        org.junit.jupiter.api.Assertions.assertNull(saved.getPort());
+    }
+
+    @Test
     void rejectsDuplicateNameWithConflict() throws Exception {
         mockMvc.perform(post("/api/devices")
                         .contentType(JSON_MEDIA_TYPE)

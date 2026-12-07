@@ -3,6 +3,17 @@ import { renderDevices } from "./render.js";
 
 const PAGE_SIZE = 20;
 const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
+const DEVICE_TYPE_LABELS = {
+    ROUTER: "Roteador",
+    SWITCH: "Switch",
+    SERVER: "Servidor",
+    SITE: "Site",
+    COMPUTER: "Computador",
+    TV: "TV",
+    IP_CAMERA: "Câmera IP",
+    MOBILE: "Celular",
+    OTHER: "Outro dispositivo"
+};
 
 let startDevicesPage;
 let clearDevicesPage;
@@ -84,7 +95,7 @@ export function toDeviceRow(device, checks) {
     if (latestCheck === undefined) {
         return {
             name: device.name,
-            type: device.type,
+            type: DEVICE_TYPE_LABELS[device.type] ?? device.type,
             status: "sem verificações recentes",
             latency: "—"
         };
@@ -97,7 +108,7 @@ export function toDeviceRow(device, checks) {
 
     return {
         name: device.name,
-        type: device.type,
+        type: DEVICE_TYPE_LABELS[device.type] ?? device.type,
         status: latestCheck.success ? "Sucesso" : "Falha",
         latency: `${latestCheck.latencyMs} ms`
     };
@@ -106,13 +117,14 @@ export function toDeviceRow(device, checks) {
 export function toDeviceCreatePayload(values) {
     const checkType = values.get("checkType");
     const httpCheck = checkType === "HTTP";
+    const icmpCheck = checkType === "ICMP";
     const expectedStatus = values.get("expectedStatus");
     return {
         name: values.get("name").trim(),
         host: values.get("host").trim(),
         type: values.get("type"),
         checkType,
-        port: Number(values.get("port")),
+        port: icmpCheck ? null : Number(values.get("port")),
         httpPath: httpCheck ? values.get("httpPath").trim() : null,
         expectedStatus: httpCheck && expectedStatus !== ""
             ? Number(expectedStatus)
@@ -213,6 +225,11 @@ export function initializeDevicesPage() {
         "#device-check-type",
         HTMLSelectElement
     );
+    const devicePortField = requiredElement(
+        "#device-port-field",
+        HTMLElement
+    );
+    const devicePortInput = requiredElement("#device-port", HTMLInputElement);
     const httpFields = requiredElement("#device-http-fields", HTMLElement);
     const httpPathInput = requiredElement(
         "#device-http-path",
@@ -288,8 +305,11 @@ export function initializeDevicesPage() {
         cancelDiscoveryButton.disabled = isBusy;
     }
 
-    function updateHttpFields() {
+    function updateCheckFields() {
         const isHttp = checkTypeInput.value === "HTTP";
+        const isIcmp = checkTypeInput.value === "ICMP";
+        devicePortField.hidden = isIcmp;
+        devicePortInput.required = !isIcmp;
         httpFields.hidden = !isHttp;
         httpPathInput.required = isHttp;
     }
@@ -556,10 +576,10 @@ export function initializeDevicesPage() {
             }
         }
     });
-    checkTypeInput.addEventListener("change", updateHttpFields);
+    checkTypeInput.addEventListener("change", updateCheckFields);
     cancelDeviceButton.addEventListener("click", () => {
         createForm.reset();
-        updateHttpFields();
+        updateCheckFields();
         deviceFormMessage.textContent = "";
         deviceFormMessage.classList.remove("success-message");
         createForm.hidden = true;
@@ -578,7 +598,7 @@ export function initializeDevicesPage() {
                 body: JSON.stringify(toDeviceCreatePayload(new FormData(createForm)))
             });
             createForm.reset();
-            updateHttpFields();
+            updateCheckFields();
             deviceFormMessage.classList.add("success-message");
             deviceFormMessage.textContent = "Dispositivo cadastrado com sucesso.";
             await loadPage(0);
@@ -592,7 +612,7 @@ export function initializeDevicesPage() {
             updateControls();
         }
     });
-    updateHttpFields();
+    updateCheckFields();
 
     startDevicesPage = () => loadPage(0);
     clearDevicesPage = () => {
@@ -615,7 +635,7 @@ export function initializeDevicesPage() {
         createForm.hidden = true;
         deviceFormMessage.textContent = "";
         deviceFormMessage.classList.remove("success-message");
-        updateHttpFields();
+        updateCheckFields();
         discoveryForm.hidden = true;
         discoveryCidrInput.value = "";
         discoveryAvailability.hidden = true;

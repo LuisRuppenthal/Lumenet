@@ -4,5 +4,10 @@ public enum DeviceType {
     ROUTER,
     SWITCH,
     SERVER,
-    SITE
+    SITE,
+    COMPUTER,
+    TV,
+    IP_CAMERA,
+    MOBILE,
+    OTHER
 }

@@ -37,6 +37,7 @@ class CheckSchedulerTest {
     private final DeviceRepository repository = mock(DeviceRepository.class);
     private final TcpChecker tcpChecker = mock(TcpChecker.class);
     private final HttpChecker httpChecker = mock(HttpChecker.class);
+    private final IcmpChecker icmpChecker = mock(IcmpChecker.class);
     private final CheckResultRepository checkResultRepository =
             mock(CheckResultRepository.class);
     private final IncidentService incidentService = mock(IncidentService.class);
@@ -115,6 +116,7 @@ class CheckSchedulerTest {
                 repository,
                 tcpChecker,
                 httpChecker,
+                icmpChecker,
                 checkResultRepository,
                 incidentService,
                 clock,
@@ -183,6 +185,7 @@ class CheckSchedulerTest {
                 repository,
                 tcpChecker,
                 httpChecker,
+                icmpChecker,
                 checkResultRepository,
                 incidentService,
                 clock,
@@ -225,6 +228,7 @@ class CheckSchedulerTest {
                 repository,
                 tcpChecker,
                 httpChecker,
+                icmpChecker,
                 checkResultRepository,
                 incidentService,
                 Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
@@ -251,6 +255,7 @@ class CheckSchedulerTest {
                 repository,
                 tcpChecker,
                 httpChecker,
+                icmpChecker,
                 checkResultRepository,
                 incidentService,
                 Clock.fixed(instant, ZoneOffset.UTC),
@@ -261,12 +266,21 @@ class CheckSchedulerTest {
     }
 
     private Device device(String name, int intervalSeconds) {
+        return device(name, intervalSeconds, CheckType.TCP, 443);
+    }
+
+    private Device device(
+            String name,
+            int intervalSeconds,
+            CheckType checkType,
+            Integer port
+    ) {
         Device device = new Device(
                 name,
                 "127.0.0.1",
                 DeviceType.SERVER,
-                CheckType.TCP,
-                443,
+                checkType,
+                port,
                 null,
                 null,
                 intervalSeconds,
@@ -280,6 +294,26 @@ class CheckSchedulerTest {
         } catch (ReflectiveOperationException exception) {
             throw new IllegalStateException(exception);
         }
+    }
+
+    @Test
+    void schedulesIcmpCheckWithoutUsingTcpOrHttpChecker() throws Exception {
+        Device device = device("icmp-device", 10, CheckType.ICMP, null);
+        when(repository.findAll()).thenReturn(List.of(device));
+        when(repository.findById(Objects.requireNonNull(device.getId())))
+                .thenReturn(Optional.of(device));
+
+        CountDownLatch checked = new CountDownLatch(1);
+        when(icmpChecker.check(device)).thenAnswer(invocation -> {
+            checked.countDown();
+            return TcpCheckOutcome.successful(2);
+        });
+
+        schedulerAt(Instant.parse("2026-01-01T00:00:00Z")).runScheduledChecks();
+
+        assertTrue(checked.await(1, TimeUnit.SECONDS));
+        org.mockito.Mockito.verify(tcpChecker, org.mockito.Mockito.never()).check(device);
+        org.mockito.Mockito.verify(httpChecker, org.mockito.Mockito.never()).check(device);
     }
 
     private static class MutableClock extends Clock {
