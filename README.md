@@ -19,6 +19,7 @@ consulta de dispositivos, incidentes e métricas.
 - [Primeiro acesso](#primeiro-acesso)
 - [Interface web](#interface-web)
 - [Gestão de CIDRs autorizados](#gestão-de-cidrs-autorizados)
+- [Manutenção de endereços DHCP](#manutenção-de-endereços-dhcp)
 - [API](#api)
 - [Testes](#testes)
 - [Segurança](#segurança)
@@ -362,18 +363,34 @@ uma única rede autorizada ou acima dos limites são recusados. A resposta não
 cria dispositivos; escolha um IP para preencher o endereço do formulário manual e confirme o cadastro para que `POST /api/devices` aplique
 novamente a política de alvos.
 
-O campo **Nome** do Lumenet é um rótulo escolhido por você; ele não identifica
-o dispositivo na rede nem faz o monitoramento acompanhar uma mudança de IP. A
-reserva DHCP é associada pelo roteador ao MAC do aparelho. Para evitar que uma
-mudança de IP interrompa o monitoramento, associe no roteador o MAC do aparelho
-a um IP disponível dentro de um CIDR autorizado e cadastre esse IP no Lumenet.
+### Manutenção de endereços DHCP
 
-Se o roteador mantiver DNS local atualizado com as concessões DHCP, também é
-possível cadastrar esse nome DNS em vez do IP; ele precisa continuar
-resolvendo para um endereço dentro de um CIDR autorizado. O Lumenet não cria
-reservas DHCP, consulta concessões do roteador nem remapeia dispositivos
-automaticamente. Sem reserva DHCP nem DNS local atualizado, o dispositivo
-continua apontando para o endereço antigo e pode deixar de ser monitorado.
+O campo **Nome** do Lumenet é apenas um rótulo: não identifica o aparelho na
+rede nem faz o monitoramento acompanhar uma mudança de IP. Uma reserva DHCP é
+associada ao MAC do aparelho, não ao nome cadastrado.
+
+Como o procedimento e os nomes das opções variam entre fabricantes, use este
+fluxo manual sem presumir um modelo de roteador ou nomes de dispositivos com
+antecedência:
+
+1. No momento da manutenção, escolha no Lumenet o dispositivo cujo endereço
+   precisa ser mantido estável.
+2. Confirme o MAC na lista de clientes DHCP do roteador ou diretamente no
+   próprio aparelho; não deduza o MAC pelo nome cadastrado.
+3. Antes de solicitar ou criar a reserva, confira as concessões DHCP existentes,
+   as reservas atuais e possíveis conflitos de endereço.
+4. Solicite ao responsável pela rede que associe o MAC confirmado a um IP
+   disponível dentro de um CIDR autorizado no Lumenet.
+
+Se você não administra o roteador, encaminhe a solicitação ao responsável pela
+rede com o rótulo do dispositivo, o endereço cadastrado, o MAC confirmado, o
+IP pretendido e o CIDR autorizado. Não inclua nem compartilhe credenciais.
+
+Como alternativa à reserva, use um nome DNS local se a rede o mantiver
+atualizado conforme as concessões DHCP; esse nome precisa resolver para um
+endereço dentro de um CIDR autorizado. O Lumenet não integra com roteadores,
+não consulta concessões DHCP e não cria reservas nem remapeia endereços
+automaticamente.
 
 ### Ingestão de logs
 
