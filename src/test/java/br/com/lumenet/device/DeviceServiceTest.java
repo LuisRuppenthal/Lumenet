@@ -100,6 +100,7 @@ class DeviceServiceTest {
             update = new DeviceCreateRequest(
                     "Core router 2",
                     "192.0.2.20",
+                    "AA:BB:CC:DD:EE:02",
                     update.type(),
                     update.checkType(),
                     8443,
@@ -164,6 +165,7 @@ class DeviceServiceTest {
         return new DeviceCreateRequest(
                 "Core router",
                 "192.0.2.10",
+                null,
                 DeviceType.ROUTER,
                 CheckType.TCP,
                 443,

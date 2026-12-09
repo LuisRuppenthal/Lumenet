@@ -16,6 +16,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 @Entity
@@ -35,6 +36,14 @@ public class Device {
     @NotBlank(message = "O endereço não pode estar vazio")
     @Size(max = 255, message = "O endereço deve ter no máximo 255 caracteres")
     private String host;
+
+    @Column(name = "mac_address", length = 17)
+    @Size(max = 17, message = "O MAC deve ter no máximo 17 caracteres")
+    @Pattern(
+            regexp = "^([0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5})?$",
+            message = "O MAC deve usar o formato AA:BB:CC:DD:EE:FF"
+    )
+    private String macAddress;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -86,8 +95,16 @@ public class Device {
     public Device(String name, String host, DeviceType type, CheckType checkType,
                   Integer port, String httpPath, Integer expectedStatus,
                   Integer intervalSeconds, Integer timeoutMs) {
+        this(name, host, null, type, checkType, port, httpPath,
+                expectedStatus, intervalSeconds, timeoutMs);
+    }
+
+    public Device(String name, String host, String macAddress, DeviceType type,
+                  CheckType checkType, Integer port, String httpPath,
+                  Integer expectedStatus, Integer intervalSeconds, Integer timeoutMs) {
         this.name = name;
         this.host = host;
+        this.macAddress = macAddress;
         this.type = type;
         this.enabled = true;
         this.checkType = checkType;
@@ -119,6 +136,10 @@ public class Device {
 
     public String getHost() {
         return host;
+    }
+
+    public String getMacAddress() {
+        return macAddress;
     }
 
     public DeviceType getType() {
@@ -177,6 +198,7 @@ public class Device {
 
         name = request.name();
         host = request.host();
+        macAddress = request.macAddress();
         type = request.type();
         checkType = request.checkType();
         port = request.port();

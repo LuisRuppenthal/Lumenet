@@ -97,7 +97,8 @@ Implementa a especificação do Lumenet, respeitando a constituição do projeto
 ## Modelo de dados
 Device
 - Id, Name (único), Host, Type, Enabled, CheckType, Port, HttpPath,
-  ExpectedStatus, IntervalSeconds, TimeoutMs, ConsecutiveFailures, CreatedAtUtc
+  ExpectedStatus, IntervalSeconds, TimeoutMs, ConsecutiveFailures, MacAddress,
+  CreatedAtUtc
 
 CheckResult
 - Id, DeviceId, CheckedAtUtc, Success, LatencyMs, ErrorMessage
@@ -144,12 +145,13 @@ Autenticação
   credenciais erradas; 429 se bloqueado pela RN-14
 
 Dispositivos (ADMIN cadastra e descobre; LEITOR consulta)
-- POST /api/devices entrada: name, host, type, checkType, port, httpPath,
-  expectedStatus, intervalSeconds, timeoutMs
+- POST /api/devices entrada: name, host, macAddress, type, checkType, port,
+  httpPath, expectedStatus, intervalSeconds, timeoutMs
 - POST /api/devices saída: 201 com o dispositivo e seu id; 400 com
   ProblemDetails listando campos inválidos; 409 se o nome já existe
 - POST /api/devices/discovery (ADMIN) entrada: cidr; retorna candidatos sem
-  persistir dispositivos, em `candidates` com o endereço `host`; 400 se a
+  persistir dispositivos, em `candidates` com `host` e `macAddress` opcional;
+  400 se a
   rede não estiver integralmente coberta pelos CIDRs permitidos ou exceder os
   limites fixos de endereços/duração, definidos e documentados na T-39; 401
   sem token e 403 para LEITOR

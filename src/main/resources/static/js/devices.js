@@ -1,5 +1,5 @@
 import { ApiError, hasRole, request } from "./api.js";
-import { renderDevices } from "./render.js";
+import { renderDeviceGroups } from "./render.js";
 
 const PAGE_SIZE = 20;
 const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
@@ -37,6 +37,20 @@ export function discoveryCandidateHosts(response) {
     });
 }
 
+export function discoveryCandidates(response) {
+    if (response === null
+            || typeof response !== "object"
+            || !Array.isArray(response.candidates)) {
+        throw new Error("A resposta da API contém uma descoberta inválida.");
+    }
+    return response.candidates.map(candidate => ({
+        host: candidate.host,
+        macAddress: typeof candidate.macAddress === "string"
+            ? candidate.macAddress
+            : ""
+    }));
+}
+
 export function discoveryNetworks(response) {
     if (!isPagedResponse(response)
             || response.items.some(item => item === null
@@ -57,8 +71,17 @@ export function defaultDiscoveryNetwork(networks) {
     return networks.length === 1 ? networks[0] : "";
 }
 
-export function selectDiscoveryCandidate(host, hostInput, createForm) {
+export function selectDiscoveryCandidate(
+    host,
+    hostInput,
+    createForm,
+    macInput = null,
+    macAddress = ""
+) {
     hostInput.value = host;
+    if (macInput !== null) {
+        macInput.value = macAddress;
+    }
     createForm.hidden = false;
 }
 
@@ -94,8 +117,13 @@ export function toDeviceRow(device, checks) {
     const latestCheck = checks[0];
     if (latestCheck === undefined) {
         return {
+            id: device.id,
             name: device.name,
             type: DEVICE_TYPE_LABELS[device.type] ?? device.type,
+            host: typeof device.host === "string" ? device.host : "—",
+            macAddress: typeof device.macAddress === "string" && device.macAddress !== ""
+                ? device.macAddress
+                : "—",
             status: "sem verificações recentes",
             latency: "—"
         };
@@ -107,8 +135,13 @@ export function toDeviceRow(device, checks) {
     }
 
     return {
+        id: device.id,
         name: device.name,
         type: DEVICE_TYPE_LABELS[device.type] ?? device.type,
+        host: typeof device.host === "string" ? device.host : "—",
+        macAddress: typeof device.macAddress === "string" && device.macAddress !== ""
+            ? device.macAddress
+            : "—",
         status: latestCheck.success ? "Sucesso" : "Falha",
         latency: `${latestCheck.latencyMs} ms`
     };
@@ -122,6 +155,7 @@ export function toDeviceCreatePayload(values) {
     return {
         name: values.get("name").trim(),
         host: values.get("host").trim(),
+        macAddress: values.get("macAddress").trim() || null,
         type: values.get("type"),
         checkType,
         port: icmpCheck ? null : Number(values.get("port")),
@@ -159,6 +193,115 @@ export function deviceCreationErrorMessage(error) {
         }
     }
     return error.message;
+}
+
+function parseIpv4(value) {
+    const octets = value.split(".");
+    if (octets.length !== 4) {
+        return null;
+    }
+    let address = 0n;
+    for (const octet of octets) {
+        if (!/^(0|[1-9][0-9]{0,2})$/.test(octet)) {
+            return null;
+        }
+        const number = Number(octet);
+        if (number > 255) {
+            return null;
+        }
+        address = (address << 8n) | BigInt(number);
+    }
+    return address;
+}
+
+function parseIpv6(value) {
+    if (!value.includes(":") || value.includes(":::")) {
+        return null;
+    }
+    let addressText = value;
+    if (value.includes(".")) {
+        const lastColon = value.lastIndexOf(":");
+        if (lastColon < 0) {
+            return null;
+        }
+        const ipv4 = parseIpv4(value.slice(lastColon + 1));
+        if (ipv4 === null) {
+            return null;
+        }
+        const high = Number((ipv4 >> 16n) & 0xffffn).toString(16);
+        const low = Number(ipv4 & 0xffffn).toString(16);
+        addressText = `${value.slice(0, lastColon + 1)}${high}:${low}`;
+    }
+    const sections = addressText.split("::");
+    if (sections.length > 2) {
+        return null;
+    }
+    const left = sections[0] === "" ? [] : sections[0].split(":");
+    const right = sections.length === 1 || sections[1] === ""
+        ? []
+        : sections[1].split(":");
+    if ([...left, ...right].some(group => !/^[0-9a-fA-F]{1,4}$/.test(group))) {
+        return null;
+    }
+    const missingGroups = 8 - left.length - right.length;
+    if ((sections.length === 1 && missingGroups !== 0)
+            || (sections.length === 2 && missingGroups < 1)) {
+        return null;
+    }
+    const groups = [...left, ...Array(missingGroups).fill("0"), ...right];
+    let address = 0n;
+    for (const group of groups) {
+        address = (address << 16n) | BigInt(`0x${group}`);
+    }
+    return address;
+}
+
+export function hostInCidr(host, cidr) {
+    if (typeof host !== "string" || typeof cidr !== "string") {
+        return false;
+    }
+    const parts = cidr.trim().split("/");
+    if (parts.length !== 2) {
+        return false;
+    }
+    const ipv6 = host.includes(":") || parts[0].includes(":");
+    const address = ipv6 ? parseIpv6(host.trim()) : parseIpv4(host.trim());
+    const network = ipv6 ? parseIpv6(parts[0].trim()) : parseIpv4(parts[0].trim());
+    const prefix = Number(parts[1].trim());
+    const bits = ipv6 ? 128 : 32;
+    if (address === null || network === null
+            || !Number.isInteger(prefix) || prefix < 0 || prefix > bits) {
+        return false;
+    }
+    const hostBits = BigInt(bits - prefix);
+    return (address >> hostBits) === (network >> hostBits);
+}
+
+export function groupDevicesByCidr(devices, cidrs) {
+    if (!Array.isArray(devices) || !Array.isArray(cidrs)) {
+        throw new Error("Os dispositivos ou CIDRs são inválidos.");
+    }
+    const groups = cidrs.map(cidr => ({
+        cidr,
+        devices: []
+    }));
+    const unmatched = {
+        cidr: "Outros / endereço não identificado",
+        devices: []
+    };
+
+    for (const device of devices) {
+        const group = groups.find(item => hostInCidr(device.host, item.cidr));
+        if (group !== undefined) {
+            group.devices.push(device);
+        } else {
+            unmatched.devices.push(device);
+        }
+    }
+    if (unmatched.devices.length > 0) {
+        groups.push(unmatched);
+    }
+    return groups;
 }
 
 function isPagedResponse(response) {
@@ -214,8 +357,10 @@ export function initializeDevicesPage() {
     );
     const pageLabel = requiredElement("#devices-page-label", HTMLElement);
     const message = requiredElement("#devices-message", HTMLElement);
-    const table = requiredElement("#devices-table", HTMLTableElement);
-    const tableBody = requiredElement("#devices-table-body", HTMLTableSectionElement);
+    const deviceGroups = requiredElement(
+        "#device-cidr-groups",
+        HTMLElement
+    );
     const emptyState = requiredElement("#devices-empty", HTMLElement);
     const deviceFormMessage = requiredElement(
         "#device-form-message",
@@ -309,6 +454,7 @@ export function initializeDevicesPage() {
         const isHttp = checkTypeInput.value === "HTTP";
         const isIcmp = checkTypeInput.value === "ICMP";
         devicePortField.hidden = isIcmp;
+        devicePortInput.disabled = isIcmp;
         devicePortInput.required = !isIcmp;
         httpFields.hidden = !isHttp;
         httpPathInput.required = isHttp;
@@ -338,6 +484,13 @@ export function initializeDevicesPage() {
                 throw new Error("A resposta da API contém uma página inválida.");
             }
 
+            const networks = hasRole("ADMIN")
+                ? await loadAllowedDiscoveryNetworks()
+                : [];
+            if (generation !== requestGeneration) {
+                return;
+            }
+
             const period = recentChecksPeriod();
             const rows = await Promise.all(result.items.map(async device => {
                 const query = new URLSearchParams({
@@ -357,7 +510,32 @@ export function initializeDevicesPage() {
             if (generation !== requestGeneration) {
                 return;
             }
-            renderDevices(table, tableBody, emptyState, rows);
+            const groups = groupDevicesByCidr(rows, networks);
+            renderDeviceGroups(
+                deviceGroups,
+                emptyState,
+                groups,
+                hasRole("ADMIN"),
+                async (deviceId, deviceName) => {
+                    if (!window.confirm(
+                            `Excluir o dispositivo "${deviceName}"? O histórico será preservado.`
+                        )) {
+                        return;
+                    }
+                    try {
+                        await request(`/api/devices/${encodeURIComponent(deviceId)}`, {
+                            method: "DELETE"
+                        });
+                        await loadPage(0);
+                    } catch (error) {
+                        if (error instanceof ApiError && error.status === 401) {
+                            return;
+                        }
+                        message.textContent =
+                            "Não foi possível excluir o dispositivo. Tente novamente.";
+                    }
+                }
+            );
             currentPage = page;
             nextPage = result.nextPage;
             pageLabel.textContent = result.total === 0
@@ -475,19 +653,22 @@ export function initializeDevicesPage() {
         }
     }
 
-    function showDiscoveryCandidates(hosts) {
+    function showDiscoveryCandidates(candidates) {
         discoveryCandidates.replaceChildren();
-        for (const host of hosts) {
+        for (const candidate of candidates) {
             const item = document.createElement("li");
             const button = document.createElement("button");
             button.type = "button";
             button.className = "secondary-button";
-            button.dataset.discoveryHost = host;
-            button.textContent = `Usar IP ${host} no cadastro manual`;
+            button.dataset.discoveryHost = candidate.host;
+            button.dataset.discoveryMac = candidate.macAddress;
+            button.textContent = candidate.macAddress
+                ? `Usar IP ${candidate.host} / MAC ${candidate.macAddress}`
+                : `Usar IP ${candidate.host} no cadastro manual`;
             item.append(button);
             discoveryCandidates.append(item);
         }
-        discoveryCandidates.hidden = hosts.length === 0;
+        discoveryCandidates.hidden = candidates.length === 0;
     }
 
     refreshButton.addEventListener("click", () => loadPage(currentPage));
@@ -526,7 +707,14 @@ export function initializeDevicesPage() {
         if (host === undefined) {
             return;
         }
-        selectDiscoveryCandidate(host, deviceHostInput, createForm);
+        const macAddress = button.dataset.discoveryMac ?? "";
+        selectDiscoveryCandidate(
+            host,
+            deviceHostInput,
+            createForm,
+            requiredElement("#device-mac", HTMLInputElement),
+            macAddress
+        );
         deviceFormMessage.classList.remove("success-message");
         deviceFormMessage.textContent =
             "Endereço preenchido. Complete os demais campos e confirme o cadastro.";
@@ -555,11 +743,11 @@ export function initializeDevicesPage() {
             if (generation !== discoveryGeneration) {
                 return;
             }
-            const hosts = discoveryCandidateHosts(result);
-            showDiscoveryCandidates(hosts);
-            discoveryMessage.textContent = hosts.length === 0
+            const candidates = discoveryCandidates(result);
+            showDiscoveryCandidates(candidates);
+            discoveryMessage.textContent = candidates.length === 0
                 ? "Nenhum IP respondeu à sonda de alcance nessa rede."
-                : `${hosts.length} ${hosts.length === 1 ? "IP respondeu" : "IPs responderam"}. `
+                : `${candidates.length} ${candidates.length === 1 ? "IP respondeu" : "IPs responderam"}. `
                     + "Escolha um para preencher o cadastro manual.";
         } catch (error) {
             if (generation !== discoveryGeneration) {
@@ -627,8 +815,7 @@ export function initializeDevicesPage() {
         isDiscoveryConfigured = false;
         message.textContent = "";
         pageLabel.textContent = "";
-        tableBody.replaceChildren();
-        table.hidden = true;
+        deviceGroups.replaceChildren();
         emptyState.textContent = "";
         emptyState.hidden = true;
         createForm.reset();

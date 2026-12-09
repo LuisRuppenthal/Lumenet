@@ -197,6 +197,13 @@ class DeviceControllerIntegrationTest {
         mockMvc.perform(get("/api/devices/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.enabled").value(false));
+
+        mockMvc.perform(get("/api/devices")
+                        .param("page", "0")
+                        .param("size", "100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0))
+                .andExpect(jsonPath("$.items").isEmpty());
     }
 
     @Test

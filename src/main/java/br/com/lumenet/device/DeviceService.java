@@ -41,6 +41,7 @@ public class DeviceService {
         Device device = new Device(
                 request.name(),
                 request.host(),
+                request.macAddress(),
                 request.type(),
                 request.checkType(),
                 request.port(),
@@ -86,7 +87,7 @@ public class DeviceService {
             throw new DevicePaginationException("O tamanho da página deve estar entre 1 e 1000");
         }
 
-        Page<Device> result = deviceRepository.findAll(
+        Page<Device> result = deviceRepository.findAllByEnabledTrue(
                 PageRequest.of(page, size, Sort.by("name").ascending())
         );
         return new PagedDeviceResponse(

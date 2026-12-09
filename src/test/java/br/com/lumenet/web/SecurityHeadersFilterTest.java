@@ -26,6 +26,30 @@ class SecurityHeadersFilterTest {
         );
         assertEquals("nosniff", response.getHeader("X-Content-Type-Options"));
         assertEquals("no-referrer", response.getHeader("Referrer-Policy"));
+        assertEquals("no-cache, must-revalidate", response.getHeader("Cache-Control"));
         assertNotNull(chain.getRequest());
+    }
+
+    @Test
+    void marksStaticAssetsForRevalidation() throws Exception {
+        for (String path : new String[] {
+                "/index.html",
+                "/js/devices.js",
+                "/css/app.css"
+        }) {
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            new SecurityHeadersFilter().doFilter(
+                    request,
+                    response,
+                    new MockFilterChain()
+            );
+
+            assertEquals(
+                    "no-cache, must-revalidate",
+                    response.getHeader("Cache-Control")
+            );
+        }
     }
 }

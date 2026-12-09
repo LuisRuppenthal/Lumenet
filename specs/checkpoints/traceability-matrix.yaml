@@ -194,3 +194,23 @@ traceability:
     tasks: ["T-39"]
     files: []
     status: "broken"
+  - requirement: "RF-20"
+    plan_items: ["Modelo de dados", "Contratos: Dispositivos", "Interface web: tabela de dispositivos"]
+    tasks: ["T-48"]
+    files: []
+    status: "broken"
+  - requirement: "RN-27"
+    plan_items: ["Modelo de dados", "Contratos: Dispositivos"]
+    tasks: ["T-48"]
+    files: []
+    status: "broken"
+  - requirement: "RF-21"
+    plan_items: ["Interface web: agrupamento por CIDR"]
+    tasks: ["T-49"]
+    files: []
+    status: "broken"
+  - requirement: "RN-28"
+    plan_items: ["Contratos: Dispositivos", "Arquitetura: DeviceService"]
+    tasks: ["T-49"]
+    files: []
+    status: "broken"

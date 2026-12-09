@@ -45,7 +45,7 @@ para consulta de dispositivos, incidentes e métricas.
 O projeto segue uma separação `Controller -> Service -> Repository`, usa JPA
 para persistência e Flyway para versionar o banco:
 
-- `- `device`: cadastro e validação dos alvos monitorados.
+- `device`: cadastro e validação dos alvos monitorados.
 - `check`: execuções TCP/HTTP/ICMP, histórico e agendamento paralelo.
 - `incident`: abertura e fechamento de incidentes.
 - `log`: ingestão, validação e consulta de eventos.

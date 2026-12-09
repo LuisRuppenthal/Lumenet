@@ -28,19 +28,25 @@ public class DeviceDiscoveryService {
 
     private final AllowedTargetPolicy allowedTargetPolicy;
     private final ReachabilityProbe reachabilityProbe;
+    private final MacAddressResolver macAddressResolver;
     private final Duration maxDuration;
     private final AtomicBoolean discoveryInProgress = new AtomicBoolean();
 
     @Autowired
     public DeviceDiscoveryService(AllowedTargetPolicy allowedTargetPolicy) {
-        this(allowedTargetPolicy, InetAddress::isReachable, MAX_DURATION);
+        this(
+                allowedTargetPolicy,
+                InetAddress::isReachable,
+                new SystemMacAddressResolver(),
+                MAX_DURATION
+        );
     }
 
     DeviceDiscoveryService(
             AllowedTargetPolicy allowedTargetPolicy,
             ReachabilityProbe reachabilityProbe
     ) {
-        this(allowedTargetPolicy, reachabilityProbe, MAX_DURATION);
+        this(allowedTargetPolicy, reachabilityProbe, host -> null, MAX_DURATION);
     }
 
     DeviceDiscoveryService(
@@ -48,8 +54,18 @@ public class DeviceDiscoveryService {
             ReachabilityProbe reachabilityProbe,
             Duration maxDuration
     ) {
+        this(allowedTargetPolicy, reachabilityProbe, host -> null, maxDuration);
+    }
+
+    DeviceDiscoveryService(
+            AllowedTargetPolicy allowedTargetPolicy,
+            ReachabilityProbe reachabilityProbe,
+            MacAddressResolver macAddressResolver,
+            Duration maxDuration
+    ) {
         this.allowedTargetPolicy = allowedTargetPolicy;
         this.reachabilityProbe = reachabilityProbe;
+        this.macAddressResolver = macAddressResolver;
         this.maxDuration = maxDuration;
     }
 
@@ -100,9 +116,10 @@ public class DeviceDiscoveryService {
                 MAX_CONCURRENT_PROBES,
                 Thread.ofVirtual().factory()
         );
-        CompletionService<String> completionService =
+        CompletionService<DeviceDiscoveryCandidate> completionService =
                 new ExecutorCompletionService<>(executor);
-        List<Future<String>> tasks = new ArrayList<>(addresses.size());
+        List<Future<DeviceDiscoveryCandidate>> tasks =
+                new ArrayList<>(addresses.size());
         List<DeviceDiscoveryCandidate> candidates = new ArrayList<>();
         long deadline = System.nanoTime() + maxDuration.toNanos();
 
@@ -116,16 +133,16 @@ public class DeviceDiscoveryService {
                 if (remaining <= 0) {
                     break;
                 }
-                Future<String> finished = completionService.poll(
+                Future<DeviceDiscoveryCandidate> finished = completionService.poll(
                         remaining,
                         TimeUnit.NANOSECONDS
                 );
                 if (finished == null) {
                     break;
                 }
-                String host = finished.get();
-                if (host != null) {
-                    candidates.add(new DeviceDiscoveryCandidate(host));
+                DeviceDiscoveryCandidate candidate = finished.get();
+                if (candidate != null) {
+                    candidates.add(candidate);
                 }
             }
         } catch (InterruptedException exception) {
@@ -141,7 +158,7 @@ public class DeviceDiscoveryService {
         return new DeviceDiscoveryResponse(candidates);
     }
 
-    private String probeCandidate(InetAddress address) {
+    private DeviceDiscoveryCandidate probeCandidate(InetAddress address) {
         String host = address.getHostAddress();
         if (!allowedTargetPolicy.isAllowed(host)) {
             return null;
@@ -149,7 +166,10 @@ public class DeviceDiscoveryService {
         try {
             if (reachabilityProbe.isReachable(address, PROBE_TIMEOUT_MILLISECONDS)
                     && allowedTargetPolicy.isAllowed(host)) {
-                return host;
+                return new DeviceDiscoveryCandidate(
+                        host,
+                        macAddressResolver.resolve(host)
+                );
             }
             return null;
         } catch (IOException exception) {

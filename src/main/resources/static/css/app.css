@@ -328,6 +328,30 @@ button:disabled {
     border-radius: 0.5rem;
 }
 
+.device-cidr-groups {
+    display: grid;
+    gap: 0.75rem;
+}
+
+.device-cidr-group {
+    border: 1px solid #dbe3ee;
+    border-radius: 0.5rem;
+    background: #fff;
+}
+
+.device-cidr-group summary {
+    cursor: pointer;
+    padding: 0.85rem 1rem;
+    font-weight: 700;
+    color: #1d3557;
+}
+
+.device-cidr-group .table-wrapper {
+    border: 0;
+    border-top: 1px solid #dbe3ee;
+    border-radius: 0;
+}
+
 table {
     width: 100%;
     border-collapse: collapse;

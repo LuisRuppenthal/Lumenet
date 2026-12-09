@@ -88,6 +88,11 @@
                                maxlength="255" required>
                     </div>
                     <div>
+                        <label for="device-mac">MAC</label>
+                        <input id="device-mac" name="macAddress" type="text"
+                               maxlength="17" placeholder="AA:BB:CC:DD:EE:FF">
+                    </div>
+                    <div>
                         <label for="device-type">Tipo</label>
                         <select id="device-type" name="type" required>
                             <option value="ROUTER">Roteador</option>
@@ -177,20 +182,8 @@
 
             <p id="devices-message" class="message" role="status" aria-live="polite"></p>
 
-            <div class="table-wrapper">
-                <table id="devices-table" hidden>
-                    <thead>
-                    <tr>
-                        <th scope="col">Nome</th>
-                        <th scope="col">Tipo</th>
-                        <th scope="col">Última verificação</th>
-                        <th scope="col">Latência</th>
-                    </tr>
-                    </thead>
-                    <tbody id="devices-table-body"></tbody>
-                </table>
-                <p id="devices-empty" class="empty-state" hidden></p>
-            </div>
+            <div id="device-cidr-groups" class="device-cidr-groups"></div>
+            <p id="devices-empty" class="empty-state" hidden></p>
 
             <nav class="pagination" aria-label="Paginação de dispositivos">
                 <button id="previous-devices-page" class="secondary-button"

@@ -1,8 +1,7 @@
-export function renderDevices(table, tableBody, emptyState, devices) {
-    tableBody.replaceChildren();
+export function renderDeviceGroups(container, emptyState, groups, canDelete, onDelete) {
+    container.replaceChildren();
 
-    if (devices.length === 0) {
-        table.hidden = true;
+    if (groups.length === 0) {
         emptyState.textContent = "Nenhum dispositivo cadastrado.";
         emptyState.hidden = false;
         return;
@@ -10,21 +9,83 @@ export function renderDevices(table, tableBody, emptyState, devices) {
 
     emptyState.textContent = "";
     emptyState.hidden = true;
-    table.hidden = false;
 
-    for (const device of devices) {
-        const row = document.createElement("tr");
-        for (const value of [
-            device.name,
-            device.type,
-            device.status,
-            device.latency
+    for (const group of groups) {
+        const details = document.createElement("details");
+        details.className = "device-cidr-group";
+        details.open = true;
+
+        const summary = document.createElement("summary");
+        summary.textContent = `${group.cidr} · ${group.devices.length} dispositivo(s)`;
+        details.append(summary);
+
+        const wrapper = document.createElement("div");
+        wrapper.className = "table-wrapper";
+        const table = document.createElement("table");
+        const head = document.createElement("thead");
+        const headerRow = document.createElement("tr");
+        for (const heading of [
+            "Nome",
+            "Tipo",
+            "IP",
+            "MAC",
+            "Última verificação",
+            "Latência",
+            ...(canDelete ? ["Ações"] : [])
         ]) {
-            const cell = document.createElement("td");
-            cell.textContent = value;
-            row.append(cell);
+            const cell = document.createElement("th");
+            cell.scope = "col";
+            cell.textContent = heading;
+            headerRow.append(cell);
         }
-        tableBody.append(row);
+        head.append(headerRow);
+        const body = document.createElement("tbody");
+
+        for (const device of group.devices) {
+            const row = document.createElement("tr");
+            for (const value of [
+                device.name,
+                device.type,
+                device.host,
+                device.macAddress,
+                device.status,
+                device.latency
+            ]) {
+                const cell = document.createElement("td");
+                cell.textContent = value;
+                row.append(cell);
+            }
+            if (canDelete) {
+                const actionCell = document.createElement("td");
+                const deleteButton = document.createElement("button");
+                deleteButton.type = "button";
+                deleteButton.className = "secondary-button";
+                deleteButton.dataset.action = "delete-device";
+                deleteButton.dataset.deviceId = device.id;
+                deleteButton.dataset.deviceName = device.name;
+                deleteButton.textContent = "Excluir";
+                deleteButton.addEventListener("click", () => {
+                    void onDelete(device.id, device.name);
+                });
+                actionCell.append(deleteButton);
+                row.append(actionCell);
+            }
+            body.append(row);
+        }
+
+        if (group.devices.length === 0) {
+            const row = document.createElement("tr");
+            const cell = document.createElement("td");
+            cell.colSpan = canDelete ? 7 : 6;
+            cell.textContent = "Nenhum dispositivo neste CIDR.";
+            row.append(cell);
+            body.append(row);
+        }
+
+        table.append(head, body);
+        wrapper.append(table);
+        details.append(wrapper);
+        container.append(details);
     }
 }
 

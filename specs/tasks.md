@@ -49,6 +49,8 @@
 | T-45 | Documentar manutenção de endereços DHCP | RF-19, D-20 | T-44 | README explica que o nome cadastrado é um rótulo e que a reserva é vinculada ao MAC; documenta um fluxo manual independente de fabricante, sem presumir nomes de dispositivos ou modelos de roteador antecipadamente; recomenda verificar MAC, concessões, reservas, conflitos e CIDR autorizado; oferece alternativa DNS local; explica que quem não administra o roteador encaminha uma solicitação ao responsável sem credenciais; esclarece que o Lumenet não integra com roteadores nem consulta concessões |
 | T-46 | Solicitar ou criar reserva DHCP | RF-19, D-20 | T-45 | No momento da manutenção, selecionar os dispositivos pelo nome cadastrado no Lumenet; confirmar o MAC na lista de clientes DHCP ou no próprio aparelho; verificar concessões, reservas e conflitos; solicitar ao administrador ou associar o MAC a um IP disponível dentro de um CIDR autorizado; se a pessoa não tiver acesso administrativo, preparar solicitação com rótulo, endereço cadastrado, MAC confirmado, IP pretendido e CIDR; não incluir nem registrar credenciais |
 | T-47 | Atualizar e validar endereços DHCP no Lumenet | RF-19, D-20 | T-46 | Após a reserva, renovar a concessão no dispositivo sem reiniciar toda a rede como procedimento padrão e confirmar o IP recebido; quando necessário, atualizar o `Host` cadastrado por `PUT /api/devices/{id}` ou cadastrar o dispositivo após a reserva; para DNS local, confirmar que o nome resolve para endereço autorizado; executar uma verificação para confirmar conectividade |
+| T-48 | Exibir IP e MAC dos dispositivos | RF-20, RN-27 | T-33, T-38, T-39 | Modelo e API incluem MAC opcional com persistência Flyway; cadastro manual aceita MAC válido; descoberta pode preencher o MAC disponível a partir da resolução local; tabela mostra colunas IP e MAC; ausência de MAC aparece como "—"; testes cobrem cadastro, alteração, resposta da API, tabela e casos de MAC ausente ou inválido |
+| T-49 | Separar dispositivos por CIDR e permitir exclusão | RF-21, RN-28 | T-40, T-48 | Interface cria uma tabela recolhível para cada CIDR autorizado e uma tabela para nomes DNS ou endereços fora da classificação; ADMIN pode excluir com confirmação, a API desativa sem apagar histórico e o dispositivo deixa de aparecer na listagem; estados vazio, 401 e 403 são tratados; testes unitários e de integração cobrem agrupamento IPv4, desativação e ocultação da listagem |
 
 ## Marcos
 
@@ -63,6 +65,8 @@
 | M6 | T-31 a T-39 | 31/01 |
 | M7 | T-40 a T-45 | A definir |
 | M8 | T-46 a T-47 | Após selecionar os dispositivos para monitoramento |
+| M9 | T-48 | Próxima alteração da interface e dos contratos |
+| M10 | T-49 | Próxima alteração da interface de dispositivos |
 
 Corte de segurança: se o M2 não estiver pronto em 31/01, reduzir para
 analisador de arquivos de exemplo, sem endpoint de ingestão, e manter o

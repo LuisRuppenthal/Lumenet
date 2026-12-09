@@ -31,6 +31,13 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
         response.setHeader("Content-Security-Policy", CONTENT_SECURITY_POLICY);
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("Referrer-Policy", "no-referrer");
+        String requestPath = request.getRequestURI();
+        if (requestPath.equals("/")
+                || requestPath.equals("/index.html")
+                || requestPath.startsWith("/js/")
+                || requestPath.startsWith("/css/")) {
+            response.setHeader("Cache-Control", "no-cache, must-revalidate");
+        }
         filterChain.doFilter(request, response);
     }
 }
