@@ -425,7 +425,7 @@ export function initializeDevicesPage() {
         "#device-discovery-message",
         HTMLElement
     );
-    const discoveryCandidates = requiredElement(
+    const discoveryCandidatesList = requiredElement(
         "#device-discovery-candidates",
         HTMLUListElement
     );
@@ -712,7 +712,7 @@ export function initializeDevicesPage() {
     }
 
     function showDiscoveryCandidates(candidates) {
-        discoveryCandidates.replaceChildren();
+        discoveryCandidatesList.replaceChildren();
         for (const candidate of candidates) {
             const item = document.createElement("li");
             const button = document.createElement("button");
@@ -724,9 +724,9 @@ export function initializeDevicesPage() {
                 ? `Usar IP ${candidate.host} / MAC ${candidate.macAddress}`
                 : `Usar IP ${candidate.host} no cadastro manual`;
             item.append(button);
-            discoveryCandidates.append(item);
+            discoveryCandidatesList.append(item);
         }
-        discoveryCandidates.hidden = candidates.length === 0;
+        discoveryCandidatesList.hidden = candidates.length === 0;
     }
 
     refreshButton.addEventListener("click", () => loadPage(currentPage));
@@ -758,7 +758,7 @@ export function initializeDevicesPage() {
         discoveryMessage.textContent = "";
         showDiscoveryCandidates([]);
     });
-    discoveryCandidates.addEventListener("click", event => {
+    discoveryCandidatesList.addEventListener("click", event => {
         const target = event.target;
         const button = target instanceof Element
             ? target.closest("button[data-discovery-host]")

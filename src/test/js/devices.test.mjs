@@ -7,12 +7,13 @@ import {
     discoveryErrorMessage,
     discoveryNetworks,
     defaultDiscoveryNetwork,
+    initializeDevicesPage,
     recentChecksPeriod,
     selectDiscoveryCandidate,
     toDeviceCreatePayload,
     toDeviceRow
 } from "../../main/resources/static/js/devices.js";
-import { ApiError } from "../../main/resources/static/js/api.js";
+import { ApiError, login, logout } from "../../main/resources/static/js/api.js";
 
 test("uses exactly the 24 hours ending at the request time", () => {
     const now = new Date("2026-12-06T14:00:00.000Z");
@@ -176,4 +177,98 @@ test("shows the API reason when discovery is rejected", () => {
         discoveryErrorMessage(error),
         "A rede informada não está integralmente contida em um CIDR autorizado"
     );
+});
+
+test("renders discovery results and selects a candidate for registration", async context => {
+    class ElementStub {
+        constructor() {
+            this.children = [];
+            this.listeners = {};
+            this.dataset = {};
+            this.classList = { add() {}, remove() {} };
+            this.value = "";
+        }
+        addEventListener(name, listener) { this.listeners[name] = listener; }
+        replaceChildren() { this.children = []; }
+        append(child) { this.children.push(child); }
+        focus() {}
+        closest() { return this; }
+    }
+
+    const elements = new Map();
+    const document = {
+        querySelector(selector) {
+            if (!elements.has(selector)) {
+                elements.set(selector, new ElementStub());
+            }
+            return elements.get(selector);
+        },
+        createElement() { return new ElementStub(); }
+    };
+    const globals = [
+        "Element", "HTMLElement", "HTMLButtonElement", "HTMLFormElement",
+        "HTMLInputElement", "HTMLSelectElement", "HTMLUListElement"
+    ];
+    const previousGlobals = new Map(
+        [...globals, "document"].map(name => [name, globalThis[name]])
+    );
+    context.after(() => {
+        for (const [name, value] of previousGlobals) {
+            if (value === undefined) {
+                delete globalThis[name];
+            } else {
+                globalThis[name] = value;
+            }
+        }
+    });
+    for (const name of globals) {
+        globalThis[name] = ElementStub;
+    }
+    globalThis.document = document;
+    const token = `header.${Buffer.from(JSON.stringify({ role: "ADMIN" }))
+        .toString("base64url")}.signature`;
+    let candidates = [{ host: "192.0.2.10", macAddress: "AA:BB:CC:DD:EE:FF" }];
+    context.mock.method(globalThis, "fetch", async path => {
+        let body;
+        if (path === "/api/auth/login") {
+            body = { accessToken: token };
+        } else if (path === "/api/devices/discovery/status") {
+            body = { configured: true };
+        } else if (path.startsWith("/api/admin/target-cidrs")) {
+            body = { items: [{ cidr: "192.0.2.0/24" }], total: 1, nextPage: null };
+        } else if (path.startsWith("/api/devices?")) {
+            body = { items: [], total: 0, nextPage: null };
+        } else if (path === "/api/devices/discovery") {
+            body = { candidates };
+        } else {
+            throw new Error(`Unexpected request: ${path}`);
+        }
+        return new Response(JSON.stringify(body));
+    });
+
+    try {
+        await login("admin", "test");
+        initializeDevicesPage();
+        await new Promise(resolve => setImmediate(resolve));
+        const form = elements.get("#device-discovery-form");
+        const list = elements.get("#device-discovery-candidates");
+        const message = elements.get("#device-discovery-message");
+        await form.listeners.submit({ preventDefault() {} });
+
+        assert.match(message.textContent, /^1 IP respondeu/);
+        assert.equal(list.hidden, false);
+        const button = list.children[0].children[0];
+        assert.match(button.textContent, /192\.0\.2\.10/);
+        list.listeners.click({ target: button });
+        assert.equal(elements.get("#device-host").value, "192.0.2.10");
+        assert.equal(elements.get("#device-mac").value, "AA:BB:CC:DD:EE:FF");
+        assert.equal(elements.get("#device-create-form").hidden, false);
+
+        candidates = [];
+        await form.listeners.submit({ preventDefault() {} });
+        assert.equal(list.hidden, true);
+        assert.match(message.textContent, /Nenhum IP respondeu/);
+    } finally {
+        logout();
+    }
 });
