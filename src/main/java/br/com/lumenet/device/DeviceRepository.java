@@ -15,9 +15,9 @@ public interface DeviceRepository extends JpaRepository<Device, UUID> {
 
     Page<Device> findAllByEnabledTrue(Pageable pageable);
 
-    boolean existsByName(String name);
+    boolean existsByNameAndEnabledTrue(String name);
 
-    boolean existsByNameAndIdNot(String name, UUID id);
+    boolean existsByNameAndEnabledTrueAndIdNot(String name, UUID id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select device from Device device where device.id = :id")

@@ -67,7 +67,7 @@ class DeviceServiceTest {
     @SuppressWarnings("null")
     @Test
     void rejectsDuplicateNameBeforeSaving() {
-        when(deviceRepository.existsByName("Core router")).thenReturn(true);
+        when(deviceRepository.existsByNameAndEnabledTrue("Core router")).thenReturn(true);
 
         try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
             DeviceValidator validator = new DeviceValidator(
@@ -110,7 +110,8 @@ class DeviceServiceTest {
                     update.timeoutMs()
             );
             when(deviceRepository.findById(id)).thenReturn(Optional.of(persisted));
-            when(deviceRepository.existsByNameAndIdNot("Core router 2", id)).thenReturn(false);
+            when(deviceRepository.existsByNameAndEnabledTrueAndIdNot("Core router 2", id))
+                    .thenReturn(false);
             when(deviceRepository.save(any(Device.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
             Device result = service.update(id, update);

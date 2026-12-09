@@ -35,7 +35,7 @@ class DeviceMigrationTest {
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    void migrationCreatesDeviceTableAndEnforcesUniqueName() {
+    void migrationCreatesDeviceTableAndEnforcesUniqueNamesAmongEnabledDevices() {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'device'",
                 Integer.class
@@ -51,6 +51,10 @@ class DeviceMigrationTest {
 
         jdbcTemplate.update(insertSql,
                 UUID.randomUUID(), "Router 1", "192.0.2.1", "ROUTER", true,
+                "TCP", 443, 10, 1000, 0);
+
+        jdbcTemplate.update(insertSql,
+                UUID.randomUUID(), "Router 1", "192.0.2.3", "ROUTER", false,
                 "TCP", 443, 10, 1000, 0);
 
         assertThrows(DataIntegrityViolationException.class,

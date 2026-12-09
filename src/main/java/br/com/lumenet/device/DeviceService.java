@@ -59,7 +59,7 @@ public class DeviceService {
         if (!validation.isValid()) {
             throw new DeviceValidationException(validation);
         }
-        if (deviceRepository.existsByName(device.getName())) {
+        if (deviceRepository.existsByNameAndEnabledTrue(device.getName())) {
             throw new DuplicateDeviceNameException(device.getName());
         }
 
@@ -108,7 +108,7 @@ public class DeviceService {
                     ))
             );
         }
-        if (deviceRepository.existsByNameAndIdNot(request.name(), id)) {
+        if (deviceRepository.existsByNameAndEnabledTrueAndIdNot(request.name(), id)) {
             throw new DuplicateDeviceNameException(request.name());
         }
 

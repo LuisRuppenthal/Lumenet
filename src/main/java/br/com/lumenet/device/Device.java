@@ -27,7 +27,7 @@ public class Device {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(nullable = false, unique = true, length = 255)
+    @Column(nullable = false, length = 255)
     @NotBlank(message = "O nome não pode estar vazio")
     @Size(max = 255, message = "O nome deve ter no máximo 255 caracteres")
     private String name;

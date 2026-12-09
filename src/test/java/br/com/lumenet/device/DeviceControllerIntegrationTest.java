@@ -207,6 +207,33 @@ class DeviceControllerIntegrationTest {
     }
 
     @Test
+    void allowsCreatingDeviceWithNameOfPreviouslyDeactivatedDevice() throws Exception {
+        mockMvc.perform(post("/api/devices")
+                        .contentType(JSON_MEDIA_TYPE)
+                        .content(validDeviceJson("Redmi-Note-11")))
+                .andExpect(status().isCreated());
+        UUID deactivatedId = deviceRepository.findAll().getFirst().getId();
+
+        mockMvc.perform(delete("/api/devices/{id}", deactivatedId))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(post("/api/devices")
+                        .contentType(JSON_MEDIA_TYPE)
+                        .content(validDeviceJson("Redmi-Note-11")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Redmi-Note-11"))
+                .andExpect(jsonPath("$.enabled").value(true));
+
+        org.junit.jupiter.api.Assertions.assertEquals(2, deviceRepository.count());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                1,
+                deviceRepository.findAllByEnabledTrue(
+                        org.springframework.data.domain.PageRequest.of(0, 10)
+                ).getTotalElements()
+        );
+    }
+
+    @Test
     void returnsNotFoundForUnknownDevice() throws Exception {
         mockMvc.perform(get("/api/devices/{id}", UUID.randomUUID()))
                 .andExpect(status().isNotFound())
