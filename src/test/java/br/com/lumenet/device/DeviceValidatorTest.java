@@ -86,6 +86,24 @@ class DeviceValidatorTest {
     }
 
     @Test
+    void rejectsMalformedMacAlias() {
+        Device device = Device.withMacAddresses(
+                "Workstation",
+                "192.0.2.10",
+                List.of("AA:BB:CC:DD:EE:GG"),
+                DeviceType.COMPUTER,
+                CheckType.TCP,
+                443,
+                null,
+                null,
+                10,
+                1000
+        );
+
+        assertTrue(validator.validate(device).getInvalidFields().contains("macAddresses"));
+    }
+
+    @Test
     void acceptsIcmpDeviceWithoutPortAndRequiresPortForTcp() {
         Device icmpDevice = new Device(
                 "TV",

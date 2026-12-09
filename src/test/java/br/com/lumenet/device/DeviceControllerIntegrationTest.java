@@ -84,6 +84,112 @@ class DeviceControllerIntegrationTest {
     }
 
     @Test
+    void createsDeviceWithMultipleInterfaceMacAddresses() throws Exception {
+        mockMvc.perform(post("/api/devices")
+                        .contentType(JSON_MEDIA_TYPE)
+                        .content("""
+                                {
+                                  "name": "Workstation",
+                                  "host": "192.0.2.10",
+                                  "macAddresses": [
+                                    "aa-bb-cc-dd-ee-01",
+                                    "11:22:33:44:55:66"
+                                  ],
+                                  "type": "COMPUTER",
+                                  "checkType": "TCP",
+                                  "port": 443,
+                                  "httpPath": null,
+                                  "expectedStatus": null,
+                                  "intervalSeconds": 10,
+                                  "timeoutMs": 1000
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.macAddress").value("AA:BB:CC:DD:EE:01"))
+                .andExpect(jsonPath("$.macAddresses.length()").value(2))
+                .andExpect(jsonPath("$.macAddresses[1]").value("11:22:33:44:55:66"));
+
+        Device saved = deviceRepository.findAll().getFirst();
+        org.junit.jupiter.api.Assertions.assertEquals(
+                java.util.List.of("AA:BB:CC:DD:EE:01", "11:22:33:44:55:66"),
+                saved.getMacAddresses()
+        );
+    }
+
+    @Test
+    void acceptsTheLegacySingleMacAddressField() throws Exception {
+        mockMvc.perform(post("/api/devices")
+                        .contentType(JSON_MEDIA_TYPE)
+                        .content("""
+                                {
+                                  "name": "Legacy client",
+                                  "host": "192.0.2.10",
+                                  "macAddress": "AA:BB:CC:DD:EE:01",
+                                  "type": "COMPUTER",
+                                  "checkType": "TCP",
+                                  "port": 443,
+                                  "httpPath": null,
+                                  "expectedStatus": null,
+                                  "intervalSeconds": 10,
+                                  "timeoutMs": 1000
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.macAddress").value("AA:BB:CC:DD:EE:01"))
+                .andExpect(jsonPath("$.macAddresses[0]").value("AA:BB:CC:DD:EE:01"));
+    }
+
+    @Test
+    void updatesInterfaceMacAliasesWithoutChangingTheLegacyFieldContract() throws Exception {
+        mockMvc.perform(post("/api/devices")
+                        .contentType(JSON_MEDIA_TYPE)
+                        .content("""
+                                {
+                                  "name": "Workstation",
+                                  "host": "192.0.2.10",
+                                  "macAddresses": ["AA:BB:CC:DD:EE:01"],
+                                  "type": "COMPUTER",
+                                  "checkType": "TCP",
+                                  "port": 443,
+                                  "httpPath": null,
+                                  "expectedStatus": null,
+                                  "intervalSeconds": 10,
+                                  "timeoutMs": 1000
+                                }
+                                """))
+                .andExpect(status().isCreated());
+        UUID id = deviceRepository.findAll().getFirst().getId();
+
+        mockMvc.perform(put("/api/devices/{id}", id)
+                        .contentType(JSON_MEDIA_TYPE)
+                        .content("""
+                                {
+                                  "name": "Workstation",
+                                  "host": "192.0.2.10",
+                                  "macAddresses": [
+                                    "AA:BB:CC:DD:EE:01",
+                                    "11:22:33:44:55:66"
+                                  ],
+                                  "type": "COMPUTER",
+                                  "checkType": "TCP",
+                                  "port": 443,
+                                  "httpPath": null,
+                                  "expectedStatus": null,
+                                  "intervalSeconds": 10,
+                                  "timeoutMs": 1000
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.macAddress").value("AA:BB:CC:DD:EE:01"))
+                .andExpect(jsonPath("$.macAddresses.length()").value(2));
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                java.util.List.of("AA:BB:CC:DD:EE:01", "11:22:33:44:55:66"),
+                deviceRepository.findById(id).orElseThrow().getMacAddresses()
+        );
+    }
+
+    @Test
     void createsTvWithIcmpAndNoPort() throws Exception {
         mockMvc.perform(post("/api/devices")
                         .contentType(JSON_MEDIA_TYPE)

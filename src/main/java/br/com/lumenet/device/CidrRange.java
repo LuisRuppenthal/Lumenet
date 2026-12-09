@@ -109,6 +109,16 @@ final class CidrRange {
                 && containsAddress(other.network);
     }
 
+    CidrRange intersection(CidrRange other) {
+        if (contains(other)) {
+            return other;
+        }
+        if (other.contains(this)) {
+            return this;
+        }
+        return null;
+    }
+
     BigInteger addressCount() {
         return BigInteger.ONE.shiftLeft(network.length * 8 - prefixLength);
     }

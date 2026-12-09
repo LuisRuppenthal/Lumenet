@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
@@ -14,6 +15,9 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class DeviceValidator {
+
+    private static final Pattern MAC_ADDRESS_PATTERN =
+            Pattern.compile("^[0-9A-F]{2}(:[0-9A-F]{2}){5}$");
 
     private final Validator validator;
     private final AllowedTargetPolicy allowedTargetPolicy;
@@ -41,6 +45,11 @@ public class DeviceValidator {
             String field = violation.getPropertyPath().toString();
             fieldErrors.computeIfAbsent(field, ignored -> new ArrayList<>())
                     .add(violation.getMessage());
+        }
+        if (device.getMacAddresses().stream()
+                .anyMatch(macAddress -> !MAC_ADDRESS_PATTERN.matcher(macAddress).matches())) {
+            fieldErrors.computeIfAbsent("macAddresses", ignored -> new ArrayList<>())
+                    .add("Cada MAC deve usar o formato AA:BB:CC:DD:EE:FF");
         }
         if (device.getCheckType() == CheckType.ICMP && device.getPort() != null) {
             fieldErrors.computeIfAbsent("port", ignored -> new ArrayList<>())

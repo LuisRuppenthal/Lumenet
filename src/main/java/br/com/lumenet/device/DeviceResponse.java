@@ -1,6 +1,7 @@
 package br.com.lumenet.device;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public record DeviceResponse(
@@ -8,6 +9,7 @@ public record DeviceResponse(
         String name,
         String host,
         String macAddress,
+        List<String> macAddresses,
         DeviceType type,
         boolean enabled,
         CheckType checkType,
@@ -26,6 +28,7 @@ public record DeviceResponse(
                 device.getName(),
                 device.getHost(),
                 device.getMacAddress(),
+                device.getMacAddresses(),
                 device.getType(),
                 device.isEnabled(),
                 device.getCheckType(),

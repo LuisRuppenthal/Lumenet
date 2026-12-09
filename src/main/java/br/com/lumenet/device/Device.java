@@ -1,22 +1,33 @@
 package br.com.lumenet.device;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 @Entity
@@ -37,13 +48,14 @@ public class Device {
     @Size(max = 255, message = "O endereço deve ter no máximo 255 caracteres")
     private String host;
 
-    @Column(name = "mac_address", length = 17)
-    @Size(max = 17, message = "O MAC deve ter no máximo 17 caracteres")
-    @Pattern(
-            regexp = "^([0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5})?$",
-            message = "O MAC deve usar o formato AA:BB:CC:DD:EE:FF"
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(
+            name = "device_mac_address",
+            joinColumns = @JoinColumn(name = "device_id")
     )
-    private String macAddress;
+    @OrderColumn(name = "position")
+    @Column(name = "mac_address", nullable = false, length = 17)
+    private List<String> macAddresses = new ArrayList<>();
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -95,7 +107,7 @@ public class Device {
     public Device(String name, String host, DeviceType type, CheckType checkType,
                   Integer port, String httpPath, Integer expectedStatus,
                   Integer intervalSeconds, Integer timeoutMs) {
-        this(name, host, null, type, checkType, port, httpPath,
+        this(name, host, (String) null, type, checkType, port, httpPath,
                 expectedStatus, intervalSeconds, timeoutMs);
     }
 
@@ -104,7 +116,9 @@ public class Device {
                   Integer expectedStatus, Integer intervalSeconds, Integer timeoutMs) {
         this.name = name;
         this.host = host;
-        this.macAddress = macAddress;
+        this.macAddresses = normalizeMacAddresses(
+                macAddress == null ? List.of() : List.of(macAddress)
+        );
         this.type = type;
         this.enabled = true;
         this.checkType = checkType;
@@ -114,6 +128,34 @@ public class Device {
         this.intervalSeconds = intervalSeconds;
         this.timeoutMs = timeoutMs;
         this.consecutiveFailures = 0;
+    }
+
+    public static Device withMacAddresses(
+            String name,
+            String host,
+            Collection<String> macAddresses,
+            DeviceType type,
+            CheckType checkType,
+            Integer port,
+            String httpPath,
+            Integer expectedStatus,
+            Integer intervalSeconds,
+            Integer timeoutMs
+    ) {
+        Device device = new Device(
+                name,
+                host,
+                (String) null,
+                type,
+                checkType,
+                port,
+                httpPath,
+                expectedStatus,
+                intervalSeconds,
+                timeoutMs
+        );
+        device.macAddresses = normalizeMacAddresses(macAddresses);
+        return device;
     }
 
     @PrePersist
@@ -139,7 +181,11 @@ public class Device {
     }
 
     public String getMacAddress() {
-        return macAddress;
+        return macAddresses.isEmpty() ? null : macAddresses.getFirst();
+    }
+
+    public List<String> getMacAddresses() {
+        return List.copyOf(macAddresses);
     }
 
     public DeviceType getType() {
@@ -188,17 +234,17 @@ public class Device {
 
     public boolean update(DeviceCreateRequest request) {
         boolean operationalChange =
-                !java.util.Objects.equals(host, request.host())
-                        || !java.util.Objects.equals(checkType, request.checkType())
-                        || !java.util.Objects.equals(port, request.port())
-                        || !java.util.Objects.equals(httpPath, request.httpPath())
-                        || !java.util.Objects.equals(expectedStatus, request.expectedStatus())
-                        || !java.util.Objects.equals(intervalSeconds, request.intervalSeconds())
-                        || !java.util.Objects.equals(timeoutMs, request.timeoutMs());
+                !Objects.equals(host, request.host())
+                        || !Objects.equals(checkType, request.checkType())
+                        || !Objects.equals(port, request.port())
+                        || !Objects.equals(httpPath, request.httpPath())
+                        || !Objects.equals(expectedStatus, request.expectedStatus())
+                        || !Objects.equals(intervalSeconds, request.intervalSeconds())
+                        || !Objects.equals(timeoutMs, request.timeoutMs());
 
         name = request.name();
         host = request.host();
-        macAddress = request.macAddress();
+        macAddresses = normalizeMacAddresses(request.allMacAddresses());
         type = request.type();
         checkType = request.checkType();
         port = request.port();
@@ -211,6 +257,26 @@ public class Device {
             consecutiveFailures = 0;
         }
         return operationalChange;
+    }
+
+    public void updateHostAutomatically(String newHost) {
+        host = newHost;
+    }
+
+    static String normalizeMacAddress(String macAddress) {
+        return macAddress.trim().replace('-', ':').toUpperCase(Locale.ROOT);
+    }
+
+    private static List<String> normalizeMacAddresses(Collection<String> addresses) {
+        Set<String> normalized = new LinkedHashSet<>();
+        if (addresses != null) {
+            for (String address : addresses) {
+                if (address != null && !address.isBlank()) {
+                    normalized.add(normalizeMacAddress(address));
+                }
+            }
+        }
+        return new ArrayList<>(normalized);
     }
 
     public void deactivate() {

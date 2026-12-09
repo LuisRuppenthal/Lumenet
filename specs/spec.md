@@ -15,6 +15,10 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
 - Origem de logs: equipamento ou script que envia logs usando a conta de um
   administrador
 
+## Diretriz de interação com o Copilot
+- Sempre que o Copilot apresentar opções ao usuário, deve identificar
+  explicitamente qual opção recomenda
+
 ## Histórias
 - Como administrador, quero cadastrar um dispositivo e dizer como ele é
   verificado, para ser avisado quando cair
@@ -179,8 +183,9 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   - a pessoa escolhe os dispositivos no momento da manutenção; não é necessário
     definir nomes ou modelos de roteador previamente
   - a recomendação é solicitar ao administrador da rede uma reserva DHCP que
-    associe o MAC confirmado do aparelho a um IP disponível dentro de um CIDR
-    autorizado
+    associe cada MAC de interface que precise de endereço estável a um IP
+    disponível dentro de um CIDR autorizado; interfaces diferentes podem
+    precisar de reservas separadas
   - antes da reserva, deve-se conferir concessões, reservas e conflitos; o
     procedimento varia entre fabricantes e a documentação não presume uma
     interface ou API específica de roteador
@@ -193,21 +198,24 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
     um endereço dentro de um CIDR autorizado
   - o nome digitado no cadastro é apenas um rótulo; não identifica o aparelho
     nem permite acompanhar sozinho uma mudança de IP. A reserva é associada
-    ao MAC
+    ao MAC de cada interface
   - o Lumenet não configura roteadores, não consulta concessões DHCP, não
-    coleta credenciais de roteador e não remapeia dispositivos
-    automaticamente; após a manutenção, a pessoa atualiza o `Host` cadastrado
-    quando necessário e executa uma verificação
+    coleta credenciais de roteador; após a manutenção, a pessoa atualiza o
+    `Host` manualmente quando a recuperação por MAC descrita em RF-24 não puder
+    ser concluída
 - RF-20: a tela de dispositivos informa o endereço IP e o endereço MAC de
   cada dispositivo cadastrado
   - o campo `host` continua sendo o IP ou nome usado pela verificação e é
     exibido na coluna IP
-  - o endereço MAC é opcional, aceita o formato
-    `AA:BB:CC:DD:EE:FF` ou `AA-BB-CC-DD-EE-FF` e é persistido no cadastro
-  - o cadastro manual permite informar o MAC; ao selecionar um candidato da
-    descoberta, a interface pode preencher o MAC quando ele estiver disponível
-  - quando o MAC não estiver disponível, a interface mostra "—" sem impedir o
-    cadastro ou a verificação do dispositivo
+  - zero ou mais MACs opcionais podem ser associados ao mesmo dispositivo para
+    representar interfaces Wi-Fi e cabeadas; cada endereço aceita
+    `AA:BB:CC:DD:EE:FF` ou `AA-BB-CC-DD-EE-FF` e é persistido
+  - o cadastro manual permite informar um MAC por linha; ao selecionar um
+    candidato da descoberta, a interface pode preencher um MAC quando
+    disponível, e outros aliases podem ser adicionados
+  - quando nenhum MAC estiver disponível, a interface mostra "—" sem impedir o
+    cadastro ou a verificação; a API mantém `macAddress` como campo legado e
+    também expõe `macAddresses`
   - a descoberta não identifica automaticamente nome, modelo ou tipo; o MAC
     pode ser resolvido a partir da tabela ARP local e é opcional na resposta
 - RF-21: a tela de dispositivos organiza os registros em uma tabela recolhível
@@ -222,14 +230,14 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
 - RF-22: ADMIN pode editar um dispositivo pela tela de dispositivos
   - a ação de edição preenche o formulário com os valores atuais e envia
     `PUT /api/devices/{id}` com os campos definidos no contrato de cadastro
-  - tipo, endereço, MAC, protocolo de verificação, porta, caminho HTTP, status
-    esperado, intervalo e tempo limite podem ser alterados; campos específicos
-    de HTTP só são obrigatórios quando o protocolo é HTTP
+  - tipo, endereço, aliases MAC, protocolo de verificação, porta, caminho HTTP,
+    status esperado, intervalo e tempo limite podem ser alterados; campos
+    específicos de HTTP só são obrigatórios quando o protocolo é HTTP
   - sucesso atualiza a tabela e informa a conclusão; erros de validação,
     conflito e autorização são apresentados sem perder os valores digitados
   - mudanças operacionais fecham o incidente aberto e reiniciam a contagem de
-    falhas consecutivas; mudança apenas de nome ou MAC não altera verificações
-    em andamento nem o estado operacional
+    falhas consecutivas; mudanças apenas de nome ou aliases MAC não alteram
+    verificações em andamento nem o estado operacional
 - RF-23: as três métricas do Painel são agrupadas por CIDR em tabelas
   recolhíveis, abertas inicialmente e controláveis sem recarregar a página
   - disponibilidade, dispositivos mais instáveis e negações de incidentes
@@ -239,6 +247,28 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   - o Painel pode exibir somente o CIDR associado a cada dispositivo de métrica
     para todos os perfis autenticados; não expõe a listagem completa nem a
     administração de CIDRs para LEITOR
+- RF-24: após uma verificação falhar, o sistema pode recuperar automaticamente
+  o endereço atual do dispositivo usando os MACs cadastrados
+  - a busca considera somente o espaço IPv4 que está simultaneamente em um
+    CIDR autorizado vigente e diretamente conectado ao Lumenet; redes roteadas,
+    incluindo outras VLANs, não são varridas porque o MAC visível pode ser o do
+    gateway
+  - a busca só começa se a soma dos endereços locais autorizados não exceder
+    256
+  - cada tentativa dura no máximo 5 segundos, usa até 32 sondagens simultâneas
+    e limita cada sondagem a 250 ms, seguindo os limites da descoberta manual
+  - a sonda usa o mecanismo de alcance da JVM; dispositivos que não respondem
+    a esse mecanismo podem não ser encontrados mesmo que TCP ou HTTP funcione
+  - somente um endereço alcançável com MAC correspondente e único pode
+    substituir `Host`; a política de alvos é revalidada antes da atualização
+  - após uma atualização única, a verificação original é repetida contra o
+    novo `Host`; o resultado final segue a política normal de falhas e
+    incidentes
+  - sem MAC cadastrado, sem correspondência, com mais de um endereço
+    correspondente, durante outra descoberta ou acima do limite, o `Host` não
+    é alterado e a falha original é registrada com o motivo
+  - sem rede autorizada diretamente conectada, o `Host` não é alterado; a
+    pessoa usa DNS local ou atualização manual para redes roteadas
 
 ## Regras de negócio
 - RN-01: o nome do dispositivo é único em todo o sistema
@@ -337,12 +367,16 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   inclusão e remoção passam a valer sem reiniciar a aplicação e cadastro,
   descoberta, resolução DNS e cada nova conexão revalidam o alvo contra a
   política vigente
-- RN-27: o MAC é um dado opcional de identificação do dispositivo e não altera
-  as regras de autorização, descoberta ou verificação
-  - o MAC não substitui o IP, nome DNS ou política de alvos
-  - uma tentativa de cadastro com MAC malformado ou superior a 17 caracteres
-    é recusada com mensagem de validação
-  - a ausência de MAC é representada como nulo na API e persistência
+- RN-27: aliases MAC são metadados opcionais de identificação e não concedem
+  autorização para sondar um endereço
+  - cada alias deve usar o formato `AA:BB:CC:DD:EE:FF` ou
+    `AA-BB-CC-DD-EE-FF`; valores malformados são recusados com mensagem de
+    validação
+  - os aliases são normalizados para maiúsculas com separador `:` e duplicatas
+    do mesmo dispositivo são removidas
+  - a ausência de aliases é representada por uma lista vazia na API; o campo
+    legado singular `macAddress` continua disponível para clientes anteriores
+  - a recuperação por alias sempre respeita RF-24 e a política de alvos RN-02
 - RN-28: a exclusão pela interface é uma desativação administrativa
     - somente ADMIN vê e executa a ação de excluir
     - a API exige confirmação explícita na interface e responde 204 em caso de
@@ -415,8 +449,15 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
 - Auditoria de CIDRs: continua disponível após reinício e não pode ser
   alterada ou removida pela API
 - Endereço concedido por DHCP muda sem reserva nem DNS local atualizado:
-  o dispositivo continua apontando para o endereço cadastrado anteriormente;
-  o sistema não o associa automaticamente ao novo IP
+  o dispositivo pode ser localizado pelo MAC em RF-24; se a busca não cumprir
+  os limites ou não encontrar uma correspondência única, permanece no `Host`
+  anterior e a falha informa o motivo
+- Dispositivo muda para uma VLAN ou sub-rede roteada:
+  a recuperação por MAC não procura fora das redes diretamente conectadas; usar
+  DNS local ou atualizar `Host` manualmente
+- Duas ou mais interfaces do mesmo dispositivo estão ativas e respondem com
+  MACs cadastrados diferentes: se mais de um endereço corresponder, não
+  atualizar `Host` automaticamente
 - Pessoa sem acesso administrativo ao roteador: pode preparar uma solicitação
   sem credenciais para o responsável da rede; o sistema não tenta aplicar a
   reserva
@@ -438,9 +479,9 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   bootstrap legado inicial
 - Descoberta recorrente ou iniciada automaticamente e cadastro automático dos
   candidatos encontrados
-- Integração com roteadores ou servidores DHCP para criar reservas, consultar
-  concessões, identificar dispositivos por MAC ou remapear IPs automaticamente;
-  o sistema não solicita nem armazena credenciais de roteador
+- Integração com roteadores ou servidores DHCP para criar reservas ou consultar
+  concessões; o Lumenet não solicita nem armazena credenciais de roteador. A
+  identificação por MAC e a atualização de `Host` ficam restritas a RF-24
 - Atualização automática dos dados da interface; a pessoa atualiza
   manualmente
 - Cadastro de usuários pela API; os usuários iniciais vêm de configuração
@@ -482,8 +523,13 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   depois do bootstrap, o banco prevalece mesmo se a lista for esvaziada
 - O README documenta um fluxo DHCP independente de fabricante, incluindo
   conferência de MAC, IP e conflitos, encaminhamento ao administrador sem
-  credenciais, alternativa de DNS local e atualização/verificação do `Host`;
-  deixa claro que o Lumenet não altera configurações do roteador
+  credenciais, alternativa de DNS local, recuperação do `Host` por aliases MAC,
+  os limites de busca e a atualização manual quando a recuperação não se
+  aplica; deixa claro que o Lumenet não altera configurações do roteador
+- Após uma falha, um MAC único encontrado em uma rede IPv4 autorizada e
+  diretamente conectada atualiza o `Host` e dispara nova verificação; redes
+  roteadas, escopos acima de 256 endereços e correspondências ambíguas não
+  alteram o `Host`
 - As três métricas do painel batem com os dados de um conjunto de teste
 - Após reiniciar a aplicação, os dados persistidos continuam disponíveis
 - Sem login, a interface não mostra nenhum dado do sistema; com usuário e

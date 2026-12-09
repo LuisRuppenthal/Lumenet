@@ -81,6 +81,10 @@ public final class AllowedTargetPolicy {
         return !allowedCidrs.get().isEmpty();
     }
 
+    List<CidrRange> allowedRanges() {
+        return List.copyOf(allowedCidrs.get());
+    }
+
     public boolean isCidrContainedInAllowedNetwork(String value) {
         CidrRange requested = CidrRange.parseLiteral(value);
         if (requested == null) {

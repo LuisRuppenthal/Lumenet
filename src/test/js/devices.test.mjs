@@ -51,6 +51,20 @@ test("labels devices without recent checks", () => {
     assert.equal(row.latency, "—");
 });
 
+test("shows every registered interface MAC in the device row", () => {
+    const row = toDeviceRow(
+        {
+            name: "Workstation",
+            type: "COMPUTER",
+            macAddress: "AA:BB:CC:DD:EE:01",
+            macAddresses: ["AA:BB:CC:DD:EE:01", "11:22:33:44:55:66"]
+        },
+        []
+    );
+
+    assert.equal(row.macAddress, "AA:BB:CC:DD:EE:01, 11:22:33:44:55:66");
+});
+
 test("rejects malformed device and check data", () => {
     assert.throws(() => toDeviceRow(null, []), /dispositivo inválido/);
     assert.throws(
@@ -66,6 +80,7 @@ test("sends null HTTP-only fields for a TCP device", () => {
     const values = new Map([
         ["name", " Core router "],
         ["host", " 192.0.2.10 "],
+        ["macAddresses", ""],
         ["type", "ROUTER"],
         ["checkType", "TCP"],
         ["port", "443"],
@@ -78,6 +93,8 @@ test("sends null HTTP-only fields for a TCP device", () => {
     assert.deepEqual(toDeviceCreatePayload(values), {
         name: "Core router",
         host: "192.0.2.10",
+        macAddress: null,
+        macAddresses: [],
         type: "ROUTER",
         checkType: "TCP",
         port: 443,
@@ -86,6 +103,29 @@ test("sends null HTTP-only fields for a TCP device", () => {
         intervalSeconds: 60,
         timeoutMs: 3000
     });
+});
+
+test("sends multiple interface MAC addresses while preserving the legacy primary field", () => {
+    const values = new Map([
+        ["name", "Workstation"],
+        ["host", "192.0.2.10"],
+        ["macAddresses", "AA:BB:CC:DD:EE:01\n11:22:33:44:55:66"],
+        ["type", "COMPUTER"],
+        ["checkType", "TCP"],
+        ["port", "443"],
+        ["httpPath", ""],
+        ["expectedStatus", ""],
+        ["intervalSeconds", "60"],
+        ["timeoutMs", "3000"]
+    ]);
+
+    const payload = toDeviceCreatePayload(values);
+
+    assert.equal(payload.macAddress, "AA:BB:CC:DD:EE:01");
+    assert.deepEqual(payload.macAddresses, [
+        "AA:BB:CC:DD:EE:01",
+        "11:22:33:44:55:66"
+    ]);
 });
 
 test("includes HTTP path and optional expected status for an HTTP device", () => {
@@ -207,7 +247,8 @@ test("renders discovery results and selects a candidate for registration", async
     };
     const globals = [
         "Element", "HTMLElement", "HTMLButtonElement", "HTMLFormElement",
-        "HTMLInputElement", "HTMLSelectElement", "HTMLUListElement"
+        "HTMLInputElement", "HTMLSelectElement", "HTMLTextAreaElement",
+        "HTMLUListElement"
     ];
     const previousGlobals = new Map(
         [...globals, "document"].map(name => [name, globalThis[name]])

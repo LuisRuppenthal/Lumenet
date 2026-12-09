@@ -5,7 +5,12 @@ import java.math.BigInteger;
 import java.net.InetAddress;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletionService;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorCompletionService;
@@ -29,6 +34,7 @@ public class DeviceDiscoveryService {
     private final AllowedTargetPolicy allowedTargetPolicy;
     private final ReachabilityProbe reachabilityProbe;
     private final MacAddressResolver macAddressResolver;
+    private final LocalNetworkResolver localNetworkResolver;
     private final Duration maxDuration;
     private final AtomicBoolean discoveryInProgress = new AtomicBoolean();
 
@@ -38,6 +44,7 @@ public class DeviceDiscoveryService {
                 allowedTargetPolicy,
                 InetAddress::isReachable,
                 new SystemMacAddressResolver(),
+                new SystemLocalNetworkResolver(),
                 MAX_DURATION
         );
     }
@@ -63,9 +70,26 @@ public class DeviceDiscoveryService {
             MacAddressResolver macAddressResolver,
             Duration maxDuration
     ) {
+        this(
+                allowedTargetPolicy,
+                reachabilityProbe,
+                macAddressResolver,
+                new SystemLocalNetworkResolver(),
+                maxDuration
+        );
+    }
+
+    DeviceDiscoveryService(
+            AllowedTargetPolicy allowedTargetPolicy,
+            ReachabilityProbe reachabilityProbe,
+            MacAddressResolver macAddressResolver,
+            LocalNetworkResolver localNetworkResolver,
+            Duration maxDuration
+    ) {
         this.allowedTargetPolicy = allowedTargetPolicy;
         this.reachabilityProbe = reachabilityProbe;
         this.macAddressResolver = macAddressResolver;
+        this.localNetworkResolver = localNetworkResolver;
         this.maxDuration = maxDuration;
     }
 
@@ -99,19 +123,126 @@ public class DeviceDiscoveryService {
         }
 
         try {
-            return scan(network);
+            int addressCount = network.addressCount().intValueExact();
+            List<InetAddress> addresses = new ArrayList<>(addressCount);
+            for (int index = 0; index < addressCount; index++) {
+                addresses.add(network.addressAt(index));
+            }
+            return scan(addresses);
         } finally {
             discoveryInProgress.set(false);
         }
     }
 
-    private DeviceDiscoveryResponse scan(CidrRange network) {
-        int addressCount = network.addressCount().intValueExact();
-        List<InetAddress> addresses = new ArrayList<>(addressCount);
-        for (int index = 0; index < addressCount; index++) {
-            addresses.add(network.addressAt(index));
+    public DeviceMacRecoveryResult recoverHost(Collection<String> macAddresses) {
+        Set<String> normalizedMacAddresses = new LinkedHashSet<>();
+        if (macAddresses != null) {
+            for (String macAddress : macAddresses) {
+                if (macAddress != null && !macAddress.isBlank()) {
+                    normalizedMacAddresses.add(
+                            Device.normalizeMacAddress(macAddress)
+                    );
+                }
+            }
+        }
+        if (normalizedMacAddresses.isEmpty()) {
+            return new DeviceMacRecoveryResult(
+                    null,
+                    "Nenhum MAC foi cadastrado para o dispositivo"
+            );
         }
 
+        List<CidrRange> authorizedNetworks = allowedTargetPolicy.allowedRanges();
+        if (authorizedNetworks.isEmpty()) {
+            return new DeviceMacRecoveryResult(null, "Nenhum CIDR autorizado está configurado");
+        }
+        List<CidrRange> localNetworks;
+        try {
+            localNetworks = localNetworkResolver.resolve();
+        } catch (DeviceDiscoveryException exception) {
+            return new DeviceMacRecoveryResult(null, exception.getMessage());
+        }
+        List<CidrRange> networks = intersectNetworks(authorizedNetworks, localNetworks);
+        if (networks.isEmpty()) {
+            return new DeviceMacRecoveryResult(
+                    null,
+                    "Nenhum CIDR autorizado está diretamente conectado ao Lumenet"
+            );
+        }
+        BigInteger totalAddresses = networks.stream()
+                .map(CidrRange::addressCount)
+                .reduce(BigInteger.ZERO, BigInteger::add);
+        if (totalAddresses.compareTo(BigInteger.valueOf(MAX_ADDRESSES)) > 0) {
+            return new DeviceMacRecoveryResult(
+                    null,
+                    "A recuperação automática excede o limite de "
+                            + MAX_ADDRESSES + " endereços locais autorizados"
+            );
+        }
+        if (!discoveryInProgress.compareAndSet(false, true)) {
+            return new DeviceMacRecoveryResult(null, "Outra descoberta está em andamento");
+        }
+
+        try {
+            Map<String, InetAddress> addressesByHost = new LinkedHashMap<>();
+            for (CidrRange network : networks) {
+                int addressCount = network.addressCount().intValueExact();
+                for (int index = 0; index < addressCount; index++) {
+                    InetAddress address = network.addressAt(index);
+                    addressesByHost.putIfAbsent(address.getHostAddress(), address);
+                }
+            }
+            List<DeviceDiscoveryCandidate> candidates =
+                    scan(new ArrayList<>(addressesByHost.values())).candidates();
+            List<String> matchingHosts = candidates.stream()
+                    .filter(candidate -> candidate.macAddress() != null)
+                    .filter(candidate -> normalizedMacAddresses.contains(
+                            Device.normalizeMacAddress(candidate.macAddress())
+                    ))
+                    .map(DeviceDiscoveryCandidate::host)
+                    .distinct()
+                    .toList();
+            if (matchingHosts.size() == 1
+                    && allowedTargetPolicy.isAllowed(matchingHosts.get(0))) {
+                return new DeviceMacRecoveryResult(matchingHosts.get(0), null);
+            }
+            if (matchingHosts.size() > 1) {
+                return new DeviceMacRecoveryResult(
+                        null,
+                        "Mais de um endereço corresponde aos MACs cadastrados"
+                );
+            }
+            return new DeviceMacRecoveryResult(
+                    null,
+                    "Nenhum dispositivo com os MACs cadastrados foi encontrado"
+            );
+        } finally {
+            discoveryInProgress.set(false);
+        }
+    }
+
+    private List<CidrRange> intersectNetworks(
+            List<CidrRange> authorizedNetworks,
+            List<CidrRange> localNetworks
+    ) {
+        Map<String, CidrRange> intersections = new LinkedHashMap<>();
+        for (CidrRange authorized : authorizedNetworks) {
+            for (CidrRange local : localNetworks) {
+                CidrRange intersection = authorized.intersection(local);
+                if (intersection != null) {
+                    intersections.putIfAbsent(intersection.normalizedCidr(), intersection);
+                }
+            }
+        }
+        List<CidrRange> distinct = new ArrayList<>(intersections.values());
+        return distinct.stream()
+                .filter(candidate -> distinct.stream().noneMatch(other ->
+                        !other.normalizedCidr().equals(candidate.normalizedCidr())
+                                && other.contains(candidate)))
+                .toList();
+    }
+
+    private DeviceDiscoveryResponse scan(List<InetAddress> addresses) {
         ExecutorService executor = Executors.newFixedThreadPool(
                 MAX_CONCURRENT_PROBES,
                 Thread.ofVirtual().factory()

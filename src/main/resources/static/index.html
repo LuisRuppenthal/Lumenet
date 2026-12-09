@@ -88,9 +88,11 @@
                                maxlength="255" required>
                     </div>
                     <div>
-                        <label for="device-mac">MAC</label>
-                        <input id="device-mac" name="macAddress" type="text"
-                               maxlength="17" placeholder="AA:BB:CC:DD:EE:FF">
+                        <label for="device-mac">MACs das interfaces</label>
+                        <textarea id="device-mac" name="macAddresses" rows="3"
+                                  maxlength="4096"
+                                  placeholder="AA:BB:CC:DD:EE:FF&#10;11:22:33:44:55:66"></textarea>
+                        <small>Informe um MAC por linha para cada interface Wi-Fi ou cabeada.</small>
                     </div>
                     <div>
                         <label for="device-type">Tipo</label>

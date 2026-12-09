@@ -40,6 +40,8 @@ para consulta de dispositivos, incidentes e métricas.
 - Política de rede persistida e auditada, administrada por usuários `ADMIN`;
   somente CIDRs explicitamente aprovados podem ser monitorados.
 - Descoberta opcional de dispositivos por sonda de alcance em uma única rede autorizada.
+- Recuperação de IP por MACs de interfaces cadastradas, restrita aos CIDRs
+  autorizados e aos limites de sondagem documentados abaixo.
 
 ## Arquitetura
 
@@ -224,6 +226,26 @@ duplicado e endereço fora dos CIDRs permitidos sem apagar os dados informados.
 Após o cadastro, a lista é atualizada. Usuários `READER` não veem a ação, e a
 API também impede o cadastro para esse perfil.
 
+O campo **MACs das interfaces** aceita um MAC por linha. Cadastre os endereços
+de cada interface que possa ser usada pelo mesmo aparelho (por exemplo,
+Wi-Fi de 2,4 GHz, Wi-Fi de 5 GHz e Ethernet). Quando uma verificação falha, o
+Lumenet pode procurar esses aliases nas redes IPv4 autorizadas e diretamente
+conectadas ao servidor e atualizar `Host` automaticamente se encontrar
+exatamente um endereço correspondente. A busca usa a sonda de alcance da JVM;
+se o aparelho ou a rede bloquear esse mecanismo, a recuperação pode não
+encontrá-lo mesmo que TCP ou HTTP funcione.
+
+Para limitar o tráfego, a recuperação só começa quando o espaço de endereços
+que é simultaneamente autorizado e diretamente conectado não excede 256. Cada
+tentativa dura no máximo 5 segundos, usa até 32 sondagens simultâneas e limita
+cada sonda a 250 ms. O `Host` só é alterado quando há uma correspondência única
+e permitida; em seguida, a verificação normal é repetida. Sem MAC cadastrado,
+sem resposta, com mais de uma correspondência, durante outra descoberta ou
+acima do limite, o endereço não muda e a verificação registra o motivo da
+falha. Uma rede roteada ou VLAN, mesmo autorizada, não é varrida: nela o MAC
+visível ao Lumenet pode ser o do gateway, não o do dispositivo. Use DNS local
+ou atualize o `Host` manualmente nesses casos.
+
 A descoberta é uma ação secundária disponível apenas para `ADMIN` e nunca é
 executada ao abrir a tela. A interface oferece as redes CIDR já cadastradas em
 **Administração de CIDRs**; se houver somente uma, ela é selecionada
@@ -334,6 +356,7 @@ auditoria. A política atualizada é usada sem reinício.
 {
   "name": "router-01",
   "host": "192.168.1.1",
+  "macAddresses": ["AA:BB:CC:DD:EE:FF", "11:22:33:44:55:66"],
   "type": "ROUTER",
   "checkType": "TCP",
   "port": 443,
@@ -346,6 +369,10 @@ auditoria. A política atualizada é usada sem reinício.
 
 Valores aceitos:
 
+- `macAddresses`: opcional; lista de MACs das interfaces do mesmo dispositivo,
+  em formato `AA:BB:CC:DD:EE:FF` ou `AA-BB-CC-DD-EE-FF`. O campo singular
+  `macAddress` continua aceito e é retornado para compatibilidade; a API também
+  retorna a lista `macAddresses`.
 - `type`: `ROUTER`, `SWITCH`, `SERVER`, `SITE`, `COMPUTER`, `TV`,
   `IP_CAMERA`, `MOBILE`, `OTHER`.
 - `checkType`: `TCP`, `HTTP`, `ICMP`.
@@ -382,8 +409,10 @@ novamente a política de alvos.
 ### Manutenção de endereços DHCP
 
 O campo **Nome** do Lumenet é apenas um rótulo: não identifica o aparelho na
-rede nem faz o monitoramento acompanhar uma mudança de IP. Uma reserva DHCP é
-associada ao MAC do aparelho, não ao nome cadastrado.
+rede nem acompanha sozinho uma mudança de IP. Uma reserva DHCP é associada ao MAC
+de uma interface do aparelho, não ao nome cadastrado. Para recuperação
+automática de endereço, cadastre os aliases de todas as interfaces (Wi-Fi e
+cabeada) conforme a seção de cadastro; isso não substitui uma reserva DHCP.
 
 Como o procedimento e os nomes das opções variam entre fabricantes, use este
 fluxo manual sem presumir um modelo de roteador ou nomes de dispositivos com
@@ -396,7 +425,8 @@ antecedência:
 3. Antes de solicitar ou criar a reserva, confira as concessões DHCP existentes,
    as reservas atuais e possíveis conflitos de endereço.
 4. Solicite ao responsável pela rede que associe o MAC confirmado a um IP
-   disponível dentro de um CIDR autorizado no Lumenet.
+   disponível dentro de um CIDR autorizado no Lumenet. Para manter estáveis
+   várias interfaces, solicite uma reserva separada para cada MAC.
 
 Se você não administra o roteador, encaminhe a solicitação ao responsável pela
 rede com o rótulo do dispositivo, o endereço cadastrado, o MAC confirmado, o
@@ -405,8 +435,10 @@ IP pretendido e o CIDR autorizado. Não inclua nem compartilhe credenciais.
 Como alternativa à reserva, use um nome DNS local se a rede o mantiver
 atualizado conforme as concessões DHCP; esse nome precisa resolver para um
 endereço dentro de um CIDR autorizado. O Lumenet não integra com roteadores,
-não consulta concessões DHCP e não cria reservas nem remapeia endereços
-automaticamente.
+não consulta concessões DHCP e não cria reservas. A recuperação por MAC é
+limitada aos CIDRs autorizados diretamente conectados, às sondagens de alcance
+permitidas e ao limite de 256 endereços; ela não é uma integração com DHCP e
+não cobre redes roteadas ou fora da política.
 
 Depois que a reserva for criada:
 
@@ -415,13 +447,16 @@ Depois que a reserva for criada:
    configurações do dispositivo qual IP ele recebeu. Reiniciar toda a rede não
    é o procedimento padrão; se a concessão não atualizar, peça ajuda ao
    responsável pela rede.
-6. Se o IP recebido for diferente do campo `Host` no Lumenet, atualize o
-   dispositivo com `PUT /api/devices/{id}` usando um token `ADMIN`. Envie o
-   corpo completo do cadastro (`name`, `host`, `type`, `checkType`, `port`,
-   `httpPath`, `expectedStatus`, `intervalSeconds` e `timeoutMs`), preservando
-   os valores atuais dos campos que não mudaram. Se o dispositivo ainda não
-   estiver cadastrado, use `POST /api/devices` depois da reserva. A API valida
-   o novo endereço pela política de CIDRs autorizados.
+6. Se o IP recebido for diferente do campo `Host`, aguarde uma verificação
+   agendada. O Lumenet atualiza o endereço e repete a verificação se encontrar
+   um único MAC cadastrado dentro dos limites descritos acima. Caso contrário,
+   atualize manualmente o dispositivo com `PUT /api/devices/{id}` usando um
+   token `ADMIN`. Envie o corpo completo do cadastro (`name`, `host`,
+   `macAddresses`, `type`, `checkType`, `port`, `httpPath`, `expectedStatus`,
+   `intervalSeconds` e `timeoutMs`), preservando os valores atuais dos campos
+   que não mudaram. O campo legado `macAddress` também é aceito. Se o dispositivo
+   ainda não estiver cadastrado, use `POST /api/devices` depois da reserva. A
+   API valida o novo endereço pela política de CIDRs autorizados.
 7. Se usar DNS local, confirme que o nome configurado em `Host` resolve para
    endereço autorizado; por exemplo, no PowerShell, consulte
    `Resolve-DnsName -Name "<nome-dns-local>"` e compare os endereços retornados

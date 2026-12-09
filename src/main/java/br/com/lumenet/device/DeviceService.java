@@ -38,10 +38,10 @@ public class DeviceService {
                     ))
             );
         }
-        Device device = new Device(
+        Device device = Device.withMacAddresses(
                 request.name(),
                 request.host(),
-                request.macAddress(),
+                request.allMacAddresses(),
                 request.type(),
                 request.checkType(),
                 request.port(),

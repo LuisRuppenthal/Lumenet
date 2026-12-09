@@ -163,6 +163,91 @@ class DeviceDiscoveryServiceTest {
     }
 
     @Test
+    void recoversAnAddressWhenExactlyOneAuthorizedHostMatchesAnyRegisteredMac() {
+        DeviceDiscoveryService service = new DeviceDiscoveryService(
+                new AllowedTargetPolicy(List.of("192.0.2.0/30"), false),
+                (address, timeout) -> address.getHostAddress().endsWith(".2"),
+                host -> host.endsWith(".2") ? "AA:BB:CC:DD:EE:02" : null,
+                () -> List.of(CidrRange.parseLiteral("192.0.2.0/30")),
+                Duration.ofSeconds(1)
+        );
+
+        DeviceMacRecoveryResult result = service.recoverHost(
+                List.of("AA:BB:CC:DD:EE:01", "aa-bb-cc-dd-ee-02")
+        );
+
+        assertTrue(result.recovered());
+        assertEquals("192.0.2.2", result.host());
+    }
+
+    @Test
+    void refusesToChangeHostWhenMultipleAuthorizedAddressesMatch() {
+        DeviceDiscoveryService service = new DeviceDiscoveryService(
+                new AllowedTargetPolicy(List.of("192.0.2.0/30"), false),
+                (address, timeout) -> address.getHostAddress().endsWith(".1")
+                        || address.getHostAddress().endsWith(".2"),
+                host -> "AA:BB:CC:DD:EE:02",
+                () -> List.of(CidrRange.parseLiteral("192.0.2.0/30")),
+                Duration.ofSeconds(1)
+        );
+
+        DeviceMacRecoveryResult result =
+                service.recoverHost(List.of("AA:BB:CC:DD:EE:02"));
+
+        assertFalse(result.recovered());
+        assertTrue(result.message().contains("Mais de um endereço"));
+    }
+
+    @Test
+    void skipsAutomaticRecoveryWhenAuthorizedScopeExceedsAddressLimit() {
+        AtomicInteger probes = new AtomicInteger();
+        DeviceDiscoveryService service = new DeviceDiscoveryService(
+                new AllowedTargetPolicy(List.of("192.0.2.0/23"), false),
+                (address, timeout) -> {
+                    probes.incrementAndGet();
+                    return true;
+                },
+                host -> "AA:BB:CC:DD:EE:02",
+                () -> List.of(CidrRange.parseLiteral("192.0.2.0/23")),
+                Duration.ofSeconds(1)
+        );
+
+        DeviceMacRecoveryResult result =
+                service.recoverHost(List.of("AA:BB:CC:DD:EE:02"));
+
+        assertFalse(result.recovered());
+        assertTrue(result.message().contains("limite de 256"));
+        assertEquals(0, probes.get());
+    }
+
+    @Test
+    void doesNotSearchAuthorizedNetworksThatAreNotDirectlyConnected() {
+        AtomicInteger probes = new AtomicInteger();
+        DeviceDiscoveryService service = new DeviceDiscoveryService(
+                new AllowedTargetPolicy(
+                        List.of("192.0.2.0/24", "198.51.100.0/30"),
+                        false
+                ),
+                (address, timeout) -> {
+                    probes.incrementAndGet();
+                    return true;
+                },
+                host -> host.startsWith("198.51.100.")
+                        ? "AA:BB:CC:DD:EE:02"
+                        : null,
+                () -> List.of(CidrRange.parseLiteral("192.0.2.0/30")),
+                Duration.ofSeconds(1)
+        );
+
+        DeviceMacRecoveryResult result =
+                service.recoverHost(List.of("AA:BB:CC:DD:EE:02"));
+
+        assertFalse(result.recovered());
+        assertTrue(result.message().contains("Nenhum dispositivo"));
+        assertEquals(4, probes.get());
+    }
+
+    @Test
     void limitsTheNumberAndConcurrencyOfReachabilityProbes() {
         AtomicInteger probes = new AtomicInteger();
         AtomicInteger activeProbes = new AtomicInteger();

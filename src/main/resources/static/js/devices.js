@@ -125,9 +125,7 @@ export function toDeviceRow(device, checks) {
             name: device.name,
             type: DEVICE_TYPE_LABELS[device.type] ?? device.type,
             host: typeof device.host === "string" ? device.host : "—",
-            macAddress: typeof device.macAddress === "string" && device.macAddress !== ""
-                ? device.macAddress
-                : "—",
+            macAddress: deviceMacAddressLabel(device),
             status: "sem verificações recentes",
             latency: "—"
         };
@@ -144,12 +142,22 @@ export function toDeviceRow(device, checks) {
         name: device.name,
         type: DEVICE_TYPE_LABELS[device.type] ?? device.type,
         host: typeof device.host === "string" ? device.host : "—",
-        macAddress: typeof device.macAddress === "string" && device.macAddress !== ""
-            ? device.macAddress
-            : "—",
+        macAddress: deviceMacAddressLabel(device),
         status: latestCheck.success ? "Sucesso" : "Falha",
         latency: `${latestCheck.latencyMs} ms`
     };
+}
+
+function deviceMacAddressLabel(device) {
+    const addresses = Array.isArray(device.macAddresses)
+        ? device.macAddresses.filter(address => typeof address === "string" && address !== "")
+        : [];
+    if (addresses.length > 0) {
+        return addresses.join(", ");
+    }
+    return typeof device.macAddress === "string" && device.macAddress !== ""
+        ? device.macAddress
+        : "—";
 }
 
 export function toDeviceCreatePayload(values) {
@@ -157,10 +165,19 @@ export function toDeviceCreatePayload(values) {
     const httpCheck = checkType === "HTTP";
     const icmpCheck = checkType === "ICMP";
     const expectedStatus = values.get("expectedStatus");
+    const rawMacAddresses = values.get("macAddresses");
+    const macText = typeof rawMacAddresses === "string"
+        ? rawMacAddresses
+        : values.get("macAddress") ?? "";
+    const macAddresses = String(macText)
+        .split(/[\s,;]+/)
+        .map(address => address.trim())
+        .filter(address => address !== "");
     return {
         name: values.get("name").trim(),
         host: values.get("host").trim(),
-        macAddress: values.get("macAddress").trim() || null,
+        macAddress: macAddresses[0] ?? null,
+        macAddresses,
         type: values.get("type"),
         checkType,
         port: icmpCheck ? null : Number(values.get("port")),
@@ -496,8 +513,13 @@ export function initializeDevicesPage() {
         editingDeviceId = row.id;
         requiredElement("#device-name", HTMLInputElement).value = device.name;
         deviceHostInput.value = device.host;
-        requiredElement("#device-mac", HTMLInputElement).value =
-            device.macAddress ?? "";
+        const macAddresses = Array.isArray(device.macAddresses)
+            ? device.macAddresses
+            : typeof device.macAddress === "string" && device.macAddress !== ""
+                ? [device.macAddress]
+                : [];
+        requiredElement("#device-mac", HTMLTextAreaElement).value =
+            macAddresses.join("\n");
         typeInput.value = device.type;
         checkTypeInput.value = device.checkType;
         devicePortInput.value = device.port === null ? "" : String(device.port);
@@ -775,7 +797,7 @@ export function initializeDevicesPage() {
             host,
             deviceHostInput,
             createForm,
-            requiredElement("#device-mac", HTMLInputElement),
+            requiredElement("#device-mac", HTMLTextAreaElement),
             macAddress
         );
         deviceFormMessage.classList.remove("success-message");

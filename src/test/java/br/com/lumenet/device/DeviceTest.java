@@ -2,6 +2,8 @@ package br.com.lumenet.device;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -52,5 +54,31 @@ class DeviceTest {
         assertNotNull(device.getCreatedAtUtc());
         assertEquals("/health", device.getHttpPath());
         assertEquals(200, device.getExpectedStatus());
+    }
+
+    @Test
+    void normalizesAndDeduplicatesMacAliasesAcrossInterfaces() {
+        Device device = Device.withMacAddresses(
+                "Workstation",
+                "192.0.2.10",
+                List.of(
+                        "aa-bb-cc-dd-ee-01",
+                        "AA:BB:CC:DD:EE:01",
+                        "11:22:33:44:55:66"
+                ),
+                DeviceType.COMPUTER,
+                CheckType.TCP,
+                443,
+                null,
+                null,
+                10,
+                1000
+        );
+
+        assertEquals(
+                List.of("AA:BB:CC:DD:EE:01", "11:22:33:44:55:66"),
+                device.getMacAddresses()
+        );
+        assertEquals("AA:BB:CC:DD:EE:01", device.getMacAddress());
     }
 }

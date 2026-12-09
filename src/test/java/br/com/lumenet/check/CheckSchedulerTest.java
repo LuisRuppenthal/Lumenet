@@ -17,6 +17,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import br.com.lumenet.device.CheckType;
 import br.com.lumenet.device.Device;
+import br.com.lumenet.device.DeviceDiscoveryService;
+import br.com.lumenet.device.DeviceMacRecoveryResult;
 import br.com.lumenet.device.DeviceRepository;
 import br.com.lumenet.device.DeviceType;
 import br.com.lumenet.incident.IncidentService;
@@ -41,6 +43,8 @@ class CheckSchedulerTest {
     private final CheckResultRepository checkResultRepository =
             mock(CheckResultRepository.class);
     private final IncidentService incidentService = mock(IncidentService.class);
+    private final DeviceDiscoveryService deviceDiscoveryService =
+            mock(DeviceDiscoveryService.class);
     private final List<CheckScheduler> schedulers = new java.util.ArrayList<>();
 
     @AfterEach
@@ -250,6 +254,61 @@ class CheckSchedulerTest {
                 .processCheckOutcome(Objects.requireNonNull(device.getId()), false);
     }
 
+    @SuppressWarnings("null")
+    @Test
+    void updatesHostAndRetriesAfterFindingOneRegisteredMac() throws Exception {
+        Device device = Device.withMacAddresses(
+                "wireless device",
+                "192.0.2.1",
+                List.of("AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02"),
+                DeviceType.COMPUTER,
+                CheckType.TCP,
+                443,
+                null,
+                null,
+                10,
+                1000
+        );
+        setId(device);
+        when(repository.findAll()).thenReturn(List.of(device));
+        when(repository.findById(Objects.requireNonNull(device.getId())))
+                .thenReturn(Optional.of(device));
+        when(tcpChecker.check(device)).thenAnswer(invocation ->
+                device.getHost().equals("192.0.2.1")
+                        ? TcpCheckOutcome.failed(125, "Tempo limite excedido")
+                        : TcpCheckOutcome.successful(18)
+        );
+        when(deviceDiscoveryService.recoverHost(device.getMacAddresses()))
+                .thenReturn(new DeviceMacRecoveryResult("192.0.2.2", null));
+        CountDownLatch saved = new CountDownLatch(1);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            saved.countDown();
+            return invocation.getArgument(0);
+        }).when(checkResultRepository).save(org.mockito.Mockito.any(CheckResult.class));
+
+        CheckScheduler scheduler = new CheckScheduler(
+                repository,
+                tcpChecker,
+                httpChecker,
+                icmpChecker,
+                checkResultRepository,
+                incidentService,
+                deviceDiscoveryService,
+                Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
+                executor
+        );
+        schedulers.add(scheduler);
+
+        scheduler.runScheduledChecks();
+
+        assertTrue(saved.await(1, TimeUnit.SECONDS));
+        assertEquals("192.0.2.2", device.getHost());
+        org.mockito.Mockito.verify(repository).saveAndFlush(device);
+        org.mockito.Mockito.verify(tcpChecker, org.mockito.Mockito.times(2)).check(device);
+        org.mockito.Mockito.verify(incidentService)
+                .processCheckOutcome(Objects.requireNonNull(device.getId()), true);
+    }
+
     private CheckScheduler schedulerAt(Instant instant) {
         CheckScheduler scheduler = new CheckScheduler(
                 repository,
@@ -286,11 +345,15 @@ class CheckSchedulerTest {
                 intervalSeconds,
                 1000
         );
+        setId(device);
+        return device;
+    }
+
+    private void setId(Device device) {
         try {
             Field id = Device.class.getDeclaredField("id");
             id.setAccessible(true);
             id.set(device, UUID.randomUUID());
-            return device;
         } catch (ReflectiveOperationException exception) {
             throw new IllegalStateException(exception);
         }
