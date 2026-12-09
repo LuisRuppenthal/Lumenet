@@ -115,6 +115,30 @@ class DeviceDiscoveryServiceTest {
     }
 
     @Test
+    void ignoresProbeAndMacResolverFailuresWithoutFailingTheDiscovery() {
+        DeviceDiscoveryService probeFailureService = new DeviceDiscoveryService(
+                new AllowedTargetPolicy(List.of("192.0.2.0/24"), false),
+                (address, timeout) -> {
+                    throw new IllegalStateException("Falha simulada da sonda");
+                }
+        );
+        assertTrue(probeFailureService.discover("192.0.2.0/30").candidates().isEmpty());
+
+        DeviceDiscoveryService macFailureService = new DeviceDiscoveryService(
+                new AllowedTargetPolicy(List.of("192.0.2.0/24"), false),
+                (address, timeout) -> address.getHostAddress().endsWith(".1"),
+                host -> {
+                    throw new IllegalStateException("Falha simulada da resolução MAC");
+                },
+                Duration.ofSeconds(1)
+        );
+        assertEquals(
+                List.of(new DeviceDiscoveryCandidate("192.0.2.1")),
+                macFailureService.discover("192.0.2.0/30").candidates()
+        );
+    }
+
+    @Test
     void rejectsDiscoveryAfterItsPersistedTargetCidrIsRemoved() {
         AllowedTargetCidrRepository repository = mock(AllowedTargetCidrRepository.class);
         AtomicReference<List<AllowedTargetCidr>> persistedCidrs = new AtomicReference<>(

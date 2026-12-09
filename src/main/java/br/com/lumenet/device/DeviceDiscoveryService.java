@@ -164,17 +164,21 @@ public class DeviceDiscoveryService {
             return null;
         }
         try {
-            if (reachabilityProbe.isReachable(address, PROBE_TIMEOUT_MILLISECONDS)
-                    && allowedTargetPolicy.isAllowed(host)) {
-                return new DeviceDiscoveryCandidate(
-                        host,
-                        macAddressResolver.resolve(host)
-                );
+            if (!reachabilityProbe.isReachable(address, PROBE_TIMEOUT_MILLISECONDS)
+                    || !allowedTargetPolicy.isAllowed(host)) {
+                return null;
             }
-            return null;
-        } catch (IOException exception) {
+        } catch (IOException | RuntimeException exception) {
             return null;
         }
+
+        String macAddress;
+        try {
+            macAddress = macAddressResolver.resolve(host);
+        } catch (RuntimeException exception) {
+            macAddress = null;
+        }
+        return new DeviceDiscoveryCandidate(host, macAddress);
     }
 }
 

@@ -89,6 +89,9 @@ export function discoveryErrorMessage(error) {
     if (!(error instanceof ApiError)) {
         return "Não foi possível iniciar a descoberta. Tente novamente.";
     }
+    if (error.status === 0) {
+        return "Não foi possível conectar à API. Verifique se o Lumenet está disponível.";
+    }
     if (error.status === 403) {
         return "Seu perfil não tem permissão para descobrir dispositivos.";
     }
