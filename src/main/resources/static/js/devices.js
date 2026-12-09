@@ -118,6 +118,7 @@ export function toDeviceRow(device, checks) {
     if (latestCheck === undefined) {
         return {
             id: device.id,
+            source: device,
             name: device.name,
             type: DEVICE_TYPE_LABELS[device.type] ?? device.type,
             host: typeof device.host === "string" ? device.host : "—",
@@ -136,6 +137,7 @@ export function toDeviceRow(device, checks) {
 
     return {
         id: device.id,
+        source: device,
         name: device.name,
         type: DEVICE_TYPE_LABELS[device.type] ?? device.type,
         host: typeof device.host === "string" ? device.host : "—",
@@ -193,6 +195,16 @@ export function deviceCreationErrorMessage(error) {
         }
     }
     return error.message;
+}
+
+export function deviceUpdateErrorMessage(error) {
+    if (!(error instanceof ApiError)) {
+        return "Não foi possível atualizar o dispositivo. Tente novamente.";
+    }
+    if (error.status === 403) {
+        return "Seu perfil não tem permissão para editar dispositivos.";
+    }
+    return deviceCreationErrorMessage(error);
 }
 
 function parseIpv4(value) {
@@ -366,10 +378,12 @@ export function initializeDevicesPage() {
         "#device-form-message",
         HTMLElement
     );
+    const deviceFormTitle = requiredElement("#device-form-title", HTMLElement);
     const checkTypeInput = requiredElement(
         "#device-check-type",
         HTMLSelectElement
     );
+    const typeInput = requiredElement("#device-type", HTMLSelectElement);
     const devicePortField = requiredElement(
         "#device-port-field",
         HTMLElement
@@ -378,6 +392,10 @@ export function initializeDevicesPage() {
     const httpFields = requiredElement("#device-http-fields", HTMLElement);
     const httpPathInput = requiredElement(
         "#device-http-path",
+        HTMLInputElement
+    );
+    const expectedStatusInput = requiredElement(
+        "#device-expected-status",
         HTMLInputElement
     );
     const submitDeviceButton = requiredElement(
@@ -422,6 +440,7 @@ export function initializeDevicesPage() {
     let nextPage = null;
     let isLoading = false;
     let isCreating = false;
+    let editingDeviceId = null;
     let requestGeneration = 0;
     let discoveryStatusLoading = false;
     let isDiscovering = false;
@@ -458,6 +477,41 @@ export function initializeDevicesPage() {
         devicePortInput.required = !isIcmp;
         httpFields.hidden = !isHttp;
         httpPathInput.required = isHttp;
+    }
+
+    function setFormMode(isEditing) {
+        deviceFormTitle.textContent = isEditing
+            ? "Editar dispositivo"
+            : "Cadastrar dispositivo";
+        submitDeviceButton.textContent = isEditing
+            ? "Salvar alterações"
+            : "Salvar dispositivo";
+    }
+
+    function startEditingDevice(row) {
+        const device = row.source;
+        editingDeviceId = row.id;
+        requiredElement("#device-name", HTMLInputElement).value = device.name;
+        deviceHostInput.value = device.host;
+        requiredElement("#device-mac", HTMLInputElement).value =
+            device.macAddress ?? "";
+        typeInput.value = device.type;
+        checkTypeInput.value = device.checkType;
+        devicePortInput.value = device.port === null ? "" : String(device.port);
+        httpPathInput.value = device.httpPath ?? "";
+        expectedStatusInput.value = device.expectedStatus === null
+            ? ""
+            : String(device.expectedStatus);
+        requiredElement("#device-interval", HTMLInputElement).value =
+            String(device.intervalSeconds);
+        requiredElement("#device-timeout", HTMLInputElement).value =
+            String(device.timeoutMs);
+        updateCheckFields();
+        setFormMode(true);
+        deviceFormMessage.textContent = "";
+        deviceFormMessage.classList.remove("success-message");
+        createForm.hidden = false;
+        requiredElement("#device-name", HTMLInputElement).focus();
     }
 
     async function loadPage(page) {
@@ -516,6 +570,7 @@ export function initializeDevicesPage() {
                 emptyState,
                 groups,
                 hasRole("ADMIN"),
+                startEditingDevice,
                 async (deviceId, deviceName) => {
                     if (!window.confirm(
                             `Excluir o dispositivo "${deviceName}"? O histórico será preservado.`
@@ -679,8 +734,13 @@ export function initializeDevicesPage() {
         }
     });
     addDeviceButton.addEventListener("click", () => {
+        editingDeviceId = null;
+        createForm.reset();
+        updateCheckFields();
+        setFormMode(false);
         createForm.hidden = false;
         deviceFormMessage.textContent = "";
+        deviceFormMessage.classList.remove("success-message");
         requiredElement("#device-name", HTMLInputElement).focus();
     });
     discoverDevicesButton.addEventListener("click", () => {
@@ -766,8 +826,10 @@ export function initializeDevicesPage() {
     });
     checkTypeInput.addEventListener("change", updateCheckFields);
     cancelDeviceButton.addEventListener("click", () => {
+        editingDeviceId = null;
         createForm.reset();
         updateCheckFields();
+        setFormMode(false);
         deviceFormMessage.textContent = "";
         deviceFormMessage.classList.remove("success-message");
         createForm.hidden = true;
@@ -776,25 +838,48 @@ export function initializeDevicesPage() {
         event.preventDefault();
         deviceFormMessage.textContent = "";
         deviceFormMessage.classList.remove("success-message");
+        const wasEditing = editingDeviceId !== null;
         isCreating = true;
         updateControls();
 
         try {
-            await request("/api/devices", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(toDeviceCreatePayload(new FormData(createForm)))
-            });
-            createForm.reset();
-            updateCheckFields();
-            deviceFormMessage.classList.add("success-message");
-            deviceFormMessage.textContent = "Dispositivo cadastrado com sucesso.";
-            await loadPage(0);
+            await request(
+                wasEditing
+                    ? `/api/devices/${encodeURIComponent(editingDeviceId)}`
+                    : "/api/devices",
+                {
+                    method: wasEditing ? "PUT" : "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(
+                        toDeviceCreatePayload(new FormData(createForm))
+                    )
+                }
+            );
+            if (wasEditing) {
+                editingDeviceId = null;
+                createForm.reset();
+                setFormMode(false);
+                updateCheckFields();
+                createForm.hidden = true;
+                await loadPage(0);
+                if (message.textContent === "") {
+                    message.textContent = "Dispositivo atualizado com sucesso.";
+                }
+            } else {
+                createForm.reset();
+                updateCheckFields();
+                deviceFormMessage.classList.add("success-message");
+                deviceFormMessage.textContent =
+                    "Dispositivo cadastrado com sucesso.";
+                await loadPage(0);
+            }
         } catch (error) {
             if (error instanceof ApiError && error.status === 401) {
                 return;
             }
-            deviceFormMessage.textContent = deviceCreationErrorMessage(error);
+            deviceFormMessage.textContent = wasEditing
+                ? deviceUpdateErrorMessage(error)
+                : deviceCreationErrorMessage(error);
         } finally {
             isCreating = false;
             updateControls();
@@ -810,6 +895,7 @@ export function initializeDevicesPage() {
         currentPage = 0;
         nextPage = null;
         isLoading = false;
+        editingDeviceId = null;
         isDiscovering = false;
         discoveryStatusLoading = false;
         isDiscoveryConfigured = false;
@@ -819,6 +905,7 @@ export function initializeDevicesPage() {
         emptyState.textContent = "";
         emptyState.hidden = true;
         createForm.reset();
+        setFormMode(false);
         createForm.hidden = true;
         deviceFormMessage.textContent = "";
         deviceFormMessage.classList.remove("success-message");

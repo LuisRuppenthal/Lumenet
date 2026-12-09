@@ -214,3 +214,23 @@ traceability:
     tasks: ["T-49"]
     files: []
     status: "broken"
+  - requirement: "RF-22"
+    plan_items: ["Contratos: Dispositivos", "Interface web: edição"]
+    tasks: ["T-50"]
+    files: []
+    status: "broken"
+  - requirement: "RN-29"
+    plan_items: ["Contratos: Dispositivos", "Autorização"]
+    tasks: ["T-50"]
+    files: []
+    status: "broken"
+  - requirement: "RF-23"
+    plan_items: ["Contratos: Painel", "Interface web: métricas"]
+    tasks: ["T-51"]
+    files: []
+    status: "broken"
+  - requirement: "RN-30"
+    plan_items: ["Contratos: Painel", "Visibilidade dos CIDRs"]
+    tasks: ["T-51"]
+    files: []
+    status: "broken"

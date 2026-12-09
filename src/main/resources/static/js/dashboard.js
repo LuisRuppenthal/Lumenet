@@ -77,8 +77,13 @@ export function toAvailabilityRow(device) {
                     || device.availabilityPercent > 100))) {
         throw new Error("A resposta da API contém uma disponibilidade inválida.");
     }
+    const cidr = device.cidr ?? null;
+    if (cidr !== null && typeof cidr !== "string") {
+        throw new Error("A resposta da API contém um CIDR inválido.");
+    }
     return {
         deviceName: device.deviceName,
+        cidr,
         availability: device.availabilityPercent === null
             ? "sem dados"
             : `${device.availabilityPercent.toLocaleString("pt-BR", {
@@ -95,8 +100,13 @@ export function toUnstableRow(device) {
             || device.incidentCount < 0) {
         throw new Error("A resposta da API contém uma instabilidade inválida.");
     }
+    const cidr = device.cidr ?? null;
+    if (cidr !== null && typeof cidr !== "string") {
+        throw new Error("A resposta da API contém um CIDR inválido.");
+    }
     return {
         deviceName: device.deviceName,
+        cidr,
         incidentCount: String(device.incidentCount)
     };
 }
@@ -110,8 +120,13 @@ export function toIncidentDenialRow(incident) {
             || incident.denialCount < 0) {
         throw new Error("A resposta da API contém uma negação de incidente inválida.");
     }
+    const cidr = incident.cidr ?? null;
+    if (cidr !== null && typeof cidr !== "string") {
+        throw new Error("A resposta da API contém um CIDR inválido.");
+    }
     return {
         deviceName: incident.deviceName,
+        cidr,
         openedAt: formatTimestamp(incident.openedAtUtc),
         denialCount: String(incident.denialCount)
     };
@@ -156,28 +171,13 @@ export function initializeDashboardPage() {
     const pageLabel = requiredElement("#denials-page-label", HTMLElement);
     const message = requiredElement("#dashboard-message", HTMLElement);
     const elements = {
-        availabilityTable: requiredElement(
-            "#availability-table",
-            HTMLTableElement
-        ),
-        availabilityBody: requiredElement(
-            "#availability-table-body",
-            HTMLTableSectionElement
-        ),
+        availabilityGroups: requiredElement("#availability-groups", HTMLElement),
         availabilityEmpty: requiredElement("#availability-empty", HTMLElement),
-        unstableTable: requiredElement("#unstable-table", HTMLTableElement),
-        unstableBody: requiredElement(
-            "#unstable-table-body",
-            HTMLTableSectionElement
-        ),
+        unstableGroups: requiredElement("#unstable-groups", HTMLElement),
         unstableEmpty: requiredElement("#unstable-empty", HTMLElement),
-        incidentDenialsTable: requiredElement(
-            "#incident-denials-table",
-            HTMLTableElement
-        ),
-        incidentDenialsBody: requiredElement(
-            "#incident-denials-table-body",
-            HTMLTableSectionElement
+        incidentDenialsGroups: requiredElement(
+            "#incident-denials-groups",
+            HTMLElement
         ),
         incidentDenialsEmpty: requiredElement(
             "#incident-denials-empty",
@@ -206,21 +206,12 @@ export function initializeDashboardPage() {
     }
 
     function clearMetricTables() {
-        for (const [table, body, empty] of [
-            [
-                elements.availabilityTable,
-                elements.availabilityBody,
-                elements.availabilityEmpty
-            ],
-            [elements.unstableTable, elements.unstableBody, elements.unstableEmpty],
-            [
-                elements.incidentDenialsTable,
-                elements.incidentDenialsBody,
-                elements.incidentDenialsEmpty
-            ]
+        for (const [groups, empty] of [
+            [elements.availabilityGroups, elements.availabilityEmpty],
+            [elements.unstableGroups, elements.unstableEmpty],
+            [elements.incidentDenialsGroups, elements.incidentDenialsEmpty]
         ]) {
-            body.replaceChildren();
-            table.hidden = true;
+            groups.replaceChildren();
             empty.textContent = "";
             empty.hidden = true;
         }

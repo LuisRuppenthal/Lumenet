@@ -8,5 +8,7 @@ public interface DeviceIncidentStatistics {
 
     String getDeviceName();
 
+    String getDeviceHost();
+
     Long getIncidentCount();
 }

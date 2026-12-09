@@ -99,6 +99,10 @@ final class CidrRange {
         return Arrays.equals(network, mask(address.getAddress(), prefixLength));
     }
 
+    int prefixLength() {
+        return prefixLength;
+    }
+
     boolean contains(CidrRange other) {
         return ipv6 == other.ipv6
                 && prefixLength <= other.prefixLength

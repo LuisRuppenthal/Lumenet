@@ -8,6 +8,8 @@ public interface DeviceCheckStatistics {
 
     String getDeviceName();
 
+    String getDeviceHost();
+
     Long getTotalChecks();
 
     Long getSuccessfulChecks();

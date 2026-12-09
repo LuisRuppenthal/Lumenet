@@ -119,6 +119,7 @@ class DeviceServiceTest {
             assertEquals(8443, result.getPort());
             assertEquals(0, result.getConsecutiveFailures());
             verify(deviceRepository).flush();
+            verify(incidentService).closeOpenIncident(id);
         }
     }
 

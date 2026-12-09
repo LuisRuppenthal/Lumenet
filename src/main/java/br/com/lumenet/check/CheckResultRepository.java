@@ -15,6 +15,7 @@ public interface CheckResultRepository extends JpaRepository<CheckResult, UUID> 
     @Query(value = """
             SELECT d.id AS "deviceId",
                    d.name AS "deviceName",
+                   d.host AS "deviceHost",
                    COUNT(cr.id) AS "totalChecks",
                    COUNT(CASE WHEN cr.success THEN 1 END) AS "successfulChecks"
             FROM device d
@@ -22,7 +23,7 @@ public interface CheckResultRepository extends JpaRepository<CheckResult, UUID> 
                 ON cr.device_id = d.id
                 AND cr.checked_at_utc >= :from
                 AND cr.checked_at_utc <= :to
-            GROUP BY d.id, d.name
+            GROUP BY d.id, d.name, d.host
             ORDER BY d.name
             """, nativeQuery = true)
     List<DeviceCheckStatistics> findAvailabilityBetween(

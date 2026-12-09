@@ -111,9 +111,8 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   - a interface acessa dados somente pela API; além das rotas existentes,
     somente a descoberta definida em RF-17 e a gestão de CIDRs definida em
     RF-18 podem adicionar rotas
-  - o administrador pode cadastrar dispositivos pela tela de dispositivos;
-    leitores não podem cadastrar, alterar ou desativar dispositivos nem enviar
-    logs, e alteração, desativação e envio de logs permanecem fora da interface
+  - ADMIN pode cadastrar, editar e desativar dispositivos pela tela de
+    dispositivos; LEITOR só pode consultar, e a API aplica as permissões
   - a administração de CIDRs e a consulta de sua auditoria são exclusivas de
     ADMIN, com autorização aplicada também pela API
   - o cadastro pela interface envia os campos já definidos para
@@ -200,17 +199,46 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
     automaticamente; após a manutenção, a pessoa atualiza o `Host` cadastrado
     quando necessário e executa uma verificação
 - RF-20: a tela de dispositivos informa o endereço IP e o endereço MAC de
-    cada dispositivo cadastrado
-    - o campo `host` continua sendo o IP ou nome usado pela verificação e é
-      exibido na coluna IP
-    - o endereço MAC é opcional, aceita o formato
-      `AA:BB:CC:DD:EE:FF` ou `AA-BB-CC-DD-EE-FF` e é persistido no cadastro
-    - o cadastro manual permite informar o MAC; ao selecionar um candidato da
-      descoberta, a interface pode preencher o MAC quando ele estiver disponível
-    - quando o MAC não estiver disponível, a interface mostra "—" sem impedir o
-      cadastro ou a verificação do dispositivo
-    - a descoberta não identifica automaticamente nome, modelo ou tipo; o MAC
-      pode ser resolvido a partir da tabela ARP local e é opcional na resposta
+  cada dispositivo cadastrado
+  - o campo `host` continua sendo o IP ou nome usado pela verificação e é
+    exibido na coluna IP
+  - o endereço MAC é opcional, aceita o formato
+    `AA:BB:CC:DD:EE:FF` ou `AA-BB-CC-DD-EE-FF` e é persistido no cadastro
+  - o cadastro manual permite informar o MAC; ao selecionar um candidato da
+    descoberta, a interface pode preencher o MAC quando ele estiver disponível
+  - quando o MAC não estiver disponível, a interface mostra "—" sem impedir o
+    cadastro ou a verificação do dispositivo
+  - a descoberta não identifica automaticamente nome, modelo ou tipo; o MAC
+    pode ser resolvido a partir da tabela ARP local e é opcional na resposta
+- RF-21: a tela de dispositivos organiza os registros em uma tabela recolhível
+  por cada CIDR autorizado
+  - cada CIDR autorizado possui uma tabela própria; a tabela começa aberta e
+    o usuário pode fechá-la ou reabri-la sem recarregar a página
+  - dispositivos cujo endereço literal pertença ao CIDR aparecem na tabela
+    correspondente; nomes DNS ou endereços fora dos CIDRs aparecem separados
+    em uma tabela identificadora de fora da classificação
+  - a tabela agrupada preserva IP, MAC, tipo, última verificação e latência
+  - a interface mantém a paginação já definida por RF-15
+- RF-22: ADMIN pode editar um dispositivo pela tela de dispositivos
+  - a ação de edição preenche o formulário com os valores atuais e envia
+    `PUT /api/devices/{id}` com os campos definidos no contrato de cadastro
+  - tipo, endereço, MAC, protocolo de verificação, porta, caminho HTTP, status
+    esperado, intervalo e tempo limite podem ser alterados; campos específicos
+    de HTTP só são obrigatórios quando o protocolo é HTTP
+  - sucesso atualiza a tabela e informa a conclusão; erros de validação,
+    conflito e autorização são apresentados sem perder os valores digitados
+  - mudanças operacionais fecham o incidente aberto e reiniciam a contagem de
+    falhas consecutivas; mudança apenas de nome ou MAC não altera verificações
+    em andamento nem o estado operacional
+- RF-23: as três métricas do Painel são agrupadas por CIDR em tabelas
+  recolhíveis, abertas inicialmente e controláveis sem recarregar a página
+  - disponibilidade, dispositivos mais instáveis e negações de incidentes
+    aparecem em grupos independentes por CIDR
+  - registro sem endereço IP literal associado a um CIDR autorizado aparece
+    em "Outros / CIDR não identificado"
+  - o Painel pode exibir somente o CIDR associado a cada dispositivo de métrica
+    para todos os perfis autenticados; não expõe a listagem completa nem a
+    administração de CIDRs para LEITOR
 
 ## Regras de negócio
 - RN-01: o nome do dispositivo é único em todo o sistema
@@ -315,15 +343,6 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   - uma tentativa de cadastro com MAC malformado ou superior a 17 caracteres
     é recusada com mensagem de validação
   - a ausência de MAC é representada como nulo na API e persistência
-- RF-21: a tela de dispositivos organiza os registros em uma tabela recolhível
-    por cada CIDR autorizado
-    - cada CIDR autorizado possui uma tabela própria; a tabela começa aberta e
-      o usuário pode fechá-la ou reabri-la sem recarregar a página
-    - dispositivos cujo endereço literal pertença ao CIDR aparecem na tabela
-      correspondente; nomes DNS ou endereços fora dos CIDRs aparecem separados
-      em uma tabela identificadora de fora da classificação
-    - a tabela agrupada preserva IP, MAC, tipo, última verificação e latência
-    - a interface mantém a paginação já definida por RF-15
 - RN-28: a exclusão pela interface é uma desativação administrativa
     - somente ADMIN vê e executa a ação de excluir
     - a API exige confirmação explícita na interface e responde 204 em caso de
@@ -331,6 +350,12 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
     - desativar preserva histórico de verificações e incidentes
     - dispositivos desativados deixam de aparecer nas consultas paginadas e não
       são verificados pelo agendador
+- RN-29: somente ADMIN pode editar dispositivos; a autorização é aplicada no
+  servidor e a interface não é um controle de segurança
+- RN-30: as respostas do Painel podem incluir apenas o CIDR autorizado que
+  corresponde ao dispositivo de cada métrica para viabilizar o agrupamento
+  - esse campo não autoriza operações nem permite consultar a lista completa
+    de CIDRs; GET/POST/DELETE de administração continuam exclusivos de ADMIN
 
 ## Casos de borda
 - Nome de dispositivo já em uso: recusar o cadastro e explicar o motivo

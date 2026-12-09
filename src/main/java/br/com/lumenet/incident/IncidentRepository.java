@@ -23,12 +23,13 @@ public interface IncidentRepository extends JpaRepository<Incident, UUID> {
     @Query(value = """
             SELECT d.id AS "deviceId",
                    d.name AS "deviceName",
+                   d.host AS "deviceHost",
                    COUNT(i.id) AS "incidentCount"
             FROM incident i
             JOIN device d ON d.id = i.device_id
             WHERE i.opened_at_utc >= :from
                 AND i.opened_at_utc <= :to
-            GROUP BY d.id, d.name
+            GROUP BY d.id, d.name, d.host
             ORDER BY COUNT(i.id) DESC, d.name ASC
             """, nativeQuery = true)
     List<DeviceIncidentStatistics> findMostUnstableBetween(
@@ -42,6 +43,7 @@ public interface IncidentRepository extends JpaRepository<Incident, UUID> {
                     SELECT i.id AS "incidentId",
                            d.id AS "deviceId",
                            d.name AS "deviceName",
+                           d.host AS "deviceHost",
                            i.opened_at_utc AS "openedAtUtc",
                            COUNT(l.id) AS "denialCount"
                     FROM incident i
@@ -53,7 +55,7 @@ public interface IncidentRepository extends JpaRepository<Incident, UUID> {
                         AND l.action IN ('DENY', 'DROP')
                     WHERE i.opened_at_utc >= :from
                         AND i.opened_at_utc <= :to
-                    GROUP BY i.id, d.id, d.name, i.opened_at_utc
+                    GROUP BY i.id, d.id, d.name, d.host, i.opened_at_utc
                     ORDER BY i.opened_at_utc DESC, i.id DESC
                     """,
             countQuery = """

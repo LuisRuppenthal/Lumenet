@@ -51,6 +51,8 @@
 | T-47 | Atualizar e validar endereços DHCP no Lumenet | RF-19, D-20 | T-46 | Após a reserva, renovar a concessão no dispositivo sem reiniciar toda a rede como procedimento padrão e confirmar o IP recebido; quando necessário, atualizar o `Host` cadastrado por `PUT /api/devices/{id}` ou cadastrar o dispositivo após a reserva; para DNS local, confirmar que o nome resolve para endereço autorizado; executar uma verificação para confirmar conectividade |
 | T-48 | Exibir IP e MAC dos dispositivos | RF-20, RN-27 | T-33, T-38, T-39 | Modelo e API incluem MAC opcional com persistência Flyway; cadastro manual aceita MAC válido; descoberta pode preencher o MAC disponível a partir da resolução local; tabela mostra colunas IP e MAC; ausência de MAC aparece como "—"; testes cobrem cadastro, alteração, resposta da API, tabela e casos de MAC ausente ou inválido |
 | T-49 | Separar dispositivos por CIDR e permitir exclusão | RF-21, RN-28 | T-40, T-48 | Interface cria uma tabela recolhível para cada CIDR autorizado e uma tabela para nomes DNS ou endereços fora da classificação; ADMIN pode excluir com confirmação, a API desativa sem apagar histórico e o dispositivo deixa de aparecer na listagem; estados vazio, 401 e 403 são tratados; testes unitários e de integração cobrem agrupamento IPv4, desativação e ocultação da listagem |
+| T-50 | Editar dispositivos pela interface | RF-22, RN-07, RN-13, RN-29 | T-38, T-49 | ADMIN abre edição com os valores atuais, salva via PUT e recebe atualização na tabela; validação e conflitos preservam os dados digitados; READER não vê a ação e a API recusa edição sem ADMIN; mudanças operacionais fecham incidente aberto e reiniciam falhas; testes cobrem preenchimento, atualização, validação, autorização e efeitos operacionais |
+| T-51 | Agrupar métricas do Painel por CIDR | RF-23, RN-30 | T-36, T-40 | Disponibilidade, instabilidade e negações são mostradas em tabelas recolhíveis por CIDR; grupos iniciam abertos e podem ser recolhidos sem reload; entradas sem CIDR ficam em grupo identificado; API de métricas revela apenas o CIDR por dispositivo, sem liberar a listagem administrativa a LEITOR; testes cobrem resolução IPv4/IPv6, CIDRs sobrepostos e ausência de correspondência |
 
 ## Marcos
 
@@ -67,6 +69,8 @@
 | M8 | T-46 a T-47 | Após selecionar os dispositivos para monitoramento |
 | M9 | T-48 | Próxima alteração da interface e dos contratos |
 | M10 | T-49 | Próxima alteração da interface de dispositivos |
+| M11 | T-50 | Próxima alteração da interface de dispositivos |
+| M12 | T-51 | Próxima alteração do Painel |
 
 Corte de segurança: se o M2 não estiver pronto em 31/01, reduzir para
 analisador de arquivos de exemplo, sem endpoint de ingestão, e manter o

@@ -352,6 +352,16 @@ button:disabled {
     border-radius: 0;
 }
 
+.device-row-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.device-row-actions button {
+    width: auto;
+    margin: 0;
+}
+
 table {
     width: 100%;
     border-collapse: collapse;

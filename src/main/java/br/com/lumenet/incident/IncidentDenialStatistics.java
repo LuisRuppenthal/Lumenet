@@ -11,6 +11,8 @@ public interface IncidentDenialStatistics {
 
     String getDeviceName();
 
+    String getDeviceHost();
+
     Instant getOpenedAtUtc();
 
     Long getDenialCount();

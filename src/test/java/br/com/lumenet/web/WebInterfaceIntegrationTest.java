@@ -75,6 +75,19 @@ class WebInterfaceIntegrationTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(
                         "target-cidr-form"
                 )));
+        mockMvc.perform(get("/index.html"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "device-form-title"
+                )))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "device-cidr-groups"
+                )))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "availability-groups"
+                )))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "incident-denials-groups"
+                )));
 
         mockMvc.perform(get("/css/app.css"))
                 .andExpect(status().isOk())

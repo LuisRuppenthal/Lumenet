@@ -7,6 +7,7 @@ public record IncidentDenialResponse(
         UUID incidentId,
         UUID deviceId,
         String deviceName,
+        String cidr,
         Instant openedAtUtc,
         long denialCount
 ) {

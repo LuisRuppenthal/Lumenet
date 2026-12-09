@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import br.com.lumenet.incident.IncidentDenialStatistics;
 import br.com.lumenet.incident.IncidentRepository;
+import br.com.lumenet.device.DeviceCidrResolver;
 import br.com.lumenet.query.QueryValidationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,6 +28,9 @@ class DashboardIncidentDenialsServiceTest {
     private IncidentRepository incidentRepository;
 
     @Mock
+    private DeviceCidrResolver deviceCidrResolver;
+
+    @Mock
     private IncidentDenialStatistics statistics;
 
     @Test
@@ -39,6 +43,7 @@ class DashboardIncidentDenialsServiceTest {
         when(statistics.getIncidentId()).thenReturn(incidentId);
         when(statistics.getDeviceId()).thenReturn(deviceId);
         when(statistics.getDeviceName()).thenReturn("Router");
+        when(statistics.getDeviceHost()).thenReturn("192.0.2.10");
         when(statistics.getOpenedAtUtc()).thenReturn(openedAt);
         when(statistics.getDenialCount()).thenReturn(3L);
         when(incidentRepository.findIncidentDenialsBetween(
@@ -46,9 +51,14 @@ class DashboardIncidentDenialsServiceTest {
                 to,
                 PageRequest.of(0, 1)
         )).thenReturn(new PageImpl<>(List.of(statistics), PageRequest.of(0, 1), 2));
+        when(deviceCidrResolver.resolveCidrs(List.of("192.0.2.10")))
+                .thenReturn(java.util.Map.of("192.0.2.10", "192.0.2.0/24"));
 
         PagedIncidentDenialResponse response =
-                new DashboardIncidentDenialsService(incidentRepository).list(from, to, 0, 1);
+                new DashboardIncidentDenialsService(
+                        incidentRepository,
+                        deviceCidrResolver
+                ).list(from, to, 0, 1);
 
         assertEquals(2, response.total());
         assertEquals(1, response.nextPage());
@@ -56,6 +66,7 @@ class DashboardIncidentDenialsServiceTest {
                 incidentId,
                 deviceId,
                 "Router",
+                "192.0.2.0/24",
                 openedAt,
                 3L
         ), response.items().getFirst());
@@ -69,7 +80,10 @@ class DashboardIncidentDenialsServiceTest {
     @Test
     void rejectsInvalidPeriodOrPaginationBeforeQuerying() {
         DashboardIncidentDenialsService service =
-                new DashboardIncidentDenialsService(incidentRepository);
+                new DashboardIncidentDenialsService(
+                        incidentRepository,
+                        deviceCidrResolver
+                );
         Instant from = Instant.parse("2026-01-02T00:00:00Z");
         Instant to = Instant.parse("2026-01-01T00:00:00Z");
 

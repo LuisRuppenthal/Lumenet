@@ -1,4 +1,11 @@
-export function renderDeviceGroups(container, emptyState, groups, canDelete, onDelete) {
+export function renderDeviceGroups(
+    container,
+    emptyState,
+    groups,
+    canManage,
+    onEdit,
+    onDelete
+) {
     container.replaceChildren();
 
     if (groups.length === 0) {
@@ -31,7 +38,7 @@ export function renderDeviceGroups(container, emptyState, groups, canDelete, onD
             "MAC",
             "Última verificação",
             "Latência",
-            ...(canDelete ? ["Ações"] : [])
+            ...(canManage ? ["Ações"] : [])
         ]) {
             const cell = document.createElement("th");
             cell.scope = "col";
@@ -55,8 +62,15 @@ export function renderDeviceGroups(container, emptyState, groups, canDelete, onD
                 cell.textContent = value;
                 row.append(cell);
             }
-            if (canDelete) {
+            if (canManage) {
                 const actionCell = document.createElement("td");
+                actionCell.className = "device-row-actions";
+                const editButton = document.createElement("button");
+                editButton.type = "button";
+                editButton.className = "secondary-button";
+                editButton.textContent = "Editar";
+                editButton.addEventListener("click", () => onEdit(device));
+                actionCell.append(editButton);
                 const deleteButton = document.createElement("button");
                 deleteButton.type = "button";
                 deleteButton.className = "secondary-button";
@@ -76,12 +90,77 @@ export function renderDeviceGroups(container, emptyState, groups, canDelete, onD
         if (group.devices.length === 0) {
             const row = document.createElement("tr");
             const cell = document.createElement("td");
-            cell.colSpan = canDelete ? 7 : 6;
+            cell.colSpan = canManage ? 7 : 6;
             cell.textContent = "Nenhum dispositivo neste CIDR.";
             row.append(cell);
             body.append(row);
         }
 
+        table.append(head, body);
+        wrapper.append(table);
+        details.append(wrapper);
+        container.append(details);
+    }
+}
+
+export function renderGroupedMetric(
+    container,
+    emptyState,
+    rows,
+    columns,
+    label
+) {
+    container.replaceChildren();
+
+    if (rows.length === 0) {
+        emptyState.textContent = `Nenhum resultado para ${label}.`;
+        emptyState.hidden = false;
+        return;
+    }
+
+    emptyState.textContent = "";
+    emptyState.hidden = true;
+    const groups = new Map();
+    for (const row of rows) {
+        const cidr = typeof row.cidr === "string" && row.cidr !== ""
+            ? row.cidr
+            : "Outros / CIDR não identificado";
+        if (!groups.has(cidr)) {
+            groups.set(cidr, []);
+        }
+        groups.get(cidr).push(row);
+    }
+
+    for (const [cidr, groupRows] of groups) {
+        const details = document.createElement("details");
+        details.className = "device-cidr-group";
+        details.open = true;
+        const summary = document.createElement("summary");
+        summary.textContent = `${cidr} · ${groupRows.length} registro(s)`;
+        details.append(summary);
+
+        const wrapper = document.createElement("div");
+        wrapper.className = "table-wrapper";
+        const table = document.createElement("table");
+        const head = document.createElement("thead");
+        const headerRow = document.createElement("tr");
+        for (const heading of columns.map(column => column.label)) {
+            const cell = document.createElement("th");
+            cell.scope = "col";
+            cell.textContent = heading;
+            headerRow.append(cell);
+        }
+        head.append(headerRow);
+        const body = document.createElement("tbody");
+        for (const rowData of groupRows) {
+            const row = document.createElement("tr");
+            for (const column of columns) {
+                const cell = document.createElement("td");
+                cell.textContent = rowData[column.key];
+                row.append(cell);
+            }
+            body.append(row);
+        }
         table.append(head, body);
         wrapper.append(table);
         details.append(wrapper);
@@ -319,70 +398,55 @@ export function renderTargetPolicyAudit(table, tableBody, emptyState, audits) {
     }
 }
 
-function renderDashboardTable(table, tableBody, emptyState, rows, columns, label) {
-    tableBody.replaceChildren();
-
-    if (rows.length === 0) {
-        table.hidden = true;
-        emptyState.textContent = `Nenhum resultado para ${label}.`;
-        emptyState.hidden = false;
-        return;
-    }
-
-    emptyState.textContent = "";
-    emptyState.hidden = true;
-    table.hidden = false;
-
-    for (const rowData of rows) {
-        const row = document.createElement("tr");
-        for (const column of columns) {
-            const cell = document.createElement("td");
-            cell.textContent = rowData[column];
-            row.append(cell);
-        }
-        tableBody.append(row);
-    }
-}
-
 export function renderDashboardMetrics(
     availability,
     unstable,
     incidentDenials,
     elements
 ) {
-    renderDashboardTable(
-        elements.availabilityTable,
-        elements.availabilityBody,
+    renderGroupedMetric(
+        elements.availabilityGroups,
         elements.availabilityEmpty,
         availability,
-        ["deviceName", "availability"],
+        [
+            { key: "deviceName", label: "Dispositivo" },
+            { key: "availability", label: "Disponibilidade" }
+        ],
         "disponibilidade"
     );
-    renderDashboardTable(
-        elements.unstableTable,
-        elements.unstableBody,
+    renderGroupedMetric(
+        elements.unstableGroups,
         elements.unstableEmpty,
         unstable,
-        ["deviceName", "incidentCount"],
+        [
+            { key: "deviceName", label: "Dispositivo" },
+            { key: "incidentCount", label: "Incidentes" }
+        ],
         "instabilidade"
     );
-    renderDashboardTable(
-        elements.incidentDenialsTable,
-        elements.incidentDenialsBody,
+    renderGroupedMetric(
+        elements.incidentDenialsGroups,
         elements.incidentDenialsEmpty,
         incidentDenials,
-        ["deviceName", "openedAt", "denialCount"],
+        [
+            { key: "deviceName", label: "Dispositivo" },
+            { key: "openedAt", label: "Abertura (UTC)" },
+            { key: "denialCount", label: "Negações" }
+        ],
         "negações de incidentes"
     );
 }
 
 export function renderIncidentDenials(rows, elements) {
-    renderDashboardTable(
-        elements.incidentDenialsTable,
-        elements.incidentDenialsBody,
+    renderGroupedMetric(
+        elements.incidentDenialsGroups,
         elements.incidentDenialsEmpty,
         rows,
-        ["deviceName", "openedAt", "denialCount"],
+        [
+            { key: "deviceName", label: "Dispositivo" },
+            { key: "openedAt", label: "Abertura (UTC)" },
+            { key: "denialCount", label: "Negações" }
+        ],
         "negações de incidentes"
     );
 }

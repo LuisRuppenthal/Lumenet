@@ -158,6 +158,7 @@ Dispositivos (ADMIN cadastra e descobre; LEITOR consulta)
 - GET /api/devices e GET /api/devices/{id}; GET /api/devices usa a paginação
   comum com `items`, `total` e `nextPage`
 - PUT /api/devices/{id}
+- ADMIN pode editar na interface usando o mesmo contrato de `PUT /api/devices/{id}`
 - DELETE /api/devices/{id} desativa, responde 204
 - GET /api/devices/{id}/checks?from=&to=&page=&size= histórico paginado com
   `items`, `total` e `nextPage`
@@ -196,12 +197,18 @@ Logs
 
 Painel
 - GET /api/dashboard/uptime?from=&to=; a resposta pode conter disponibilidade
-  nula para um dispositivo sem verificações iniciadas no período
+  nula para um dispositivo sem verificações iniciadas no período; cada item
+  inclui somente o CIDR autorizado correspondente, ou nulo
 - GET /api/dashboard/unstable?from=&to=; conta incidentes pela abertura no
   período, ordena pela quantidade, aplica desempate pelo nome e retorna até
-  cinco dispositivos
+  cinco dispositivos; cada item inclui somente o CIDR autorizado correspondente,
+  ou nulo
 - GET /api/dashboard/incident-denials?from=&to=; a partir de cada incidente
-  aberto no período, conta somente logs DENY ou DROP na janela
+  aberto no período, conta somente logs DENY ou DROP na janela; cada item
+  inclui somente o CIDR autorizado correspondente, ou nulo
+- As três tabelas do Painel são agrupadas por CIDR em seções recolhíveis; esse
+  dado de agrupamento é visível a qualquer perfil autenticado e não expõe a
+  lista completa nem as operações administrativas de CIDRs
 
 Interface web (arquivos públicos; dados só pela API, com token)
 - GET / entrega index.html; /css/** e /js/** entregam os demais arquivos

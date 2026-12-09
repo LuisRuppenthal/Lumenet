@@ -112,7 +112,7 @@ public class DeviceService {
             throw new DuplicateDeviceNameException(request.name());
         }
 
-        device.update(request);
+        boolean operationalChange = device.update(request);
         DeviceValidationResult validation = deviceValidator.validate(device);
         if (!validation.isValid()) {
             throw new DeviceValidationException(validation);
@@ -121,6 +121,9 @@ public class DeviceService {
         try {
             Device savedDevice = deviceRepository.save(device);
             deviceRepository.flush();
+            if (operationalChange) {
+                incidentService.closeOpenIncident(id);
+            }
             return savedDevice;
         } catch (DataIntegrityViolationException exception) {
             throw new DuplicateDeviceNameException(request.name());

@@ -1,7 +1,9 @@
 package br.com.lumenet.dashboard;
 
 import java.time.Instant;
+import java.util.Map;
 
+import br.com.lumenet.device.DeviceCidrResolver;
 import br.com.lumenet.incident.IncidentDenialStatistics;
 import br.com.lumenet.incident.IncidentRepository;
 import br.com.lumenet.query.QueryValidationException;
@@ -18,9 +20,14 @@ public class DashboardIncidentDenialsService {
     private static final int MAX_PAGE_SIZE = 1000;
 
     private final IncidentRepository incidentRepository;
+    private final DeviceCidrResolver deviceCidrResolver;
 
-    public DashboardIncidentDenialsService(IncidentRepository incidentRepository) {
+    public DashboardIncidentDenialsService(
+            IncidentRepository incidentRepository,
+            DeviceCidrResolver deviceCidrResolver
+    ) {
         this.incidentRepository = incidentRepository;
+        this.deviceCidrResolver = deviceCidrResolver;
     }
 
     @Transactional(readOnly = true)
@@ -44,18 +51,32 @@ public class DashboardIncidentDenialsService {
                 to,
                 PageRequest.of(page, size)
         );
+        Map<String, String> cidrs = deviceCidrResolver.resolveCidrs(
+                results.getContent().stream()
+                        .map(IncidentDenialStatistics::getDeviceHost)
+                        .toList()
+        );
         return new PagedIncidentDenialResponse(
-                results.getContent().stream().map(this::toResponse).toList(),
+                results.getContent().stream()
+                        .map(item -> toResponse(
+                                item,
+                                cidrs.get(item.getDeviceHost())
+                        ))
+                        .toList(),
                 results.getTotalElements(),
                 results.hasNext() ? results.getNumber() + 1 : null
         );
     }
 
-    private IncidentDenialResponse toResponse(IncidentDenialStatistics statistics) {
+    private IncidentDenialResponse toResponse(
+            IncidentDenialStatistics statistics,
+            String cidr
+    ) {
         return new IncidentDenialResponse(
                 statistics.getIncidentId(),
                 statistics.getDeviceId(),
                 statistics.getDeviceName(),
+                cidr,
                 statistics.getOpenedAtUtc(),
                 statistics.getDenialCount()
         );
