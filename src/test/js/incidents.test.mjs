@@ -7,6 +7,7 @@ import {
     toIncidentLogRow,
     toIncidentRow
 } from "../../main/resources/static/js/incidents.js";
+import { renderIncidentLogs } from "../../main/resources/static/js/render.js";
 
 test("formats open incident with device name and opening time", () => {
     const row = toIncidentRow(
@@ -123,4 +124,17 @@ test("accepts paginated responses with a null or omitted next page", () => {
     assert.equal(isPagedResponse({ items: [], total: 0 }), true);
     assert.equal(isPagedResponse({ items: [], total: -1, nextPage: null }), false);
     assert.equal(isPagedResponse({ items: [], total: 1, nextPage: -1 }), false);
+});
+
+test("explains an empty incident log result", () => {
+    const table = {};
+    const tableBody = { replaceChildren() {} };
+    const emptyState = {};
+
+    renderIncidentLogs(table, tableBody, emptyState, []);
+
+    assert.equal(table.hidden, true);
+    assert.equal(emptyState.hidden, false);
+    assert.match(emptyState.textContent, /não geram logs automaticamente/);
+    assert.match(emptyState.textContent, /enviados à API por um administrador/);
 });

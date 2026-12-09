@@ -21,6 +21,7 @@ para consulta de dispositivos, incidentes e métricas.
 - [Gestão de CIDRs autorizados](#gestão-de-cidrs-autorizados)
 - [Manutenção de endereços DHCP](#manutenção-de-endereços-dhcp)
 - [API](#api)
+- [Ingestão e consulta de logs](#ingestão-e-consulta-de-logs)
 - [Testes](#testes)
 - [Segurança](#segurança)
 
@@ -203,6 +204,11 @@ A interface pode ser aberta em <http://localhost:8080/>. Ela permite:
 - listar incidentes abertos ou fechados;
 - carregar logs próximos à abertura e ao fechamento de um incidente;
 - selecionar um período e visualizar as métricas do painel.
+
+Na tela de incidentes, **Carregar logs** consulta registros já enviados à API;
+as verificações de disponibilidade não geram esses logs. Para entender a
+janela, testar o envio e integrar uma fonte real, veja
+[Ingestão e consulta de logs](#ingestão-e-consulta-de-logs).
 
 Para cadastrar, entre com um usuário `ADMIN`, abra **Dispositivos** e selecione
 **Cadastrar dispositivo**. Informe nome, endereço, tipo, verificação, intervalo
@@ -427,23 +433,140 @@ Depois que a reserva for criada:
    apenas consulta os resultados, não inicia uma verificação. Confirme que a
    verificação ocorreu depois da manutenção e que o resultado indica sucesso.
 
-### Ingestão de logs
+### Ingestão e consulta de logs
 
-Envie um objeto JSON por linha com `Content-Type: application/json`:
+#### Como funciona
+
+O monitoramento e a ingestão de logs são processos diferentes:
+
+1. O Lumenet verifica a disponibilidade dos dispositivos e abre ou fecha
+   incidentes conforme os resultados.
+2. Separadamente, um administrador ou uma integração envia eventos de rede
+   para `POST /api/logs`. O Lumenet valida e armazena os registros aceitos.
+3. Na aba **Incidentes**, selecione **Ver logs**. A lista mostra os eventos
+   armazenados no intervalo do incidente. **Carregar logs** consulta novamente
+   esse intervalo, usando a janela informada.
+
+O Lumenet não coleta logs automaticamente do dispositivo monitorado, de
+firewalls ou de switches. A fonte precisa enviar os eventos à API ou usar um
+coletor/script que faça isso. Um incidente pode existir sem nenhum log.
+
+A janela é de **1 a 60 minutos**, com padrão de 5, e é aplicada aos dois
+extremos do intervalo:
+
+- **Incidente aberto:** da abertura menos a janela até o momento da consulta
+  mais a janela.
+- **Incidente fechado:** da abertura menos a janela até o fechamento mais a
+  janela.
+
+Os limites são inclusivos e as datas da tela estão em UTC. A consulta relaciona
+logs ao incidente **somente pelo horário**: ela pode mostrar eventos de outras
+origens e não comprova que um evento causou o incidente. A janela não significa
+apenas os últimos cinco minutos.
+
+#### Teste rápido pelo PowerShell
+
+Com o Lumenet em execução e um incidente **aberto**, o exemplo abaixo envia um
+evento fictício com o horário atual. Ele fica salvo no banco e, por ser uma
+negação (`DENY`), pode aparecer também nas métricas. Use um ambiente de teste
+se não quiser misturar esse registro com dados reais.
+
+1. Abra o PowerShell. Se a aplicação não estiver em `localhost:8080`, ajuste o
+   endereço nos comandos.
+2. Faça login com uma conta **ADMIN** do Lumenet:
+
+   ```powershell
+   $cred = Get-Credential -Message "Entre com o administrador do Lumenet"
+   $login = @{
+       username = $cred.UserName
+       password = $cred.GetNetworkCredential().Password
+   } | ConvertTo-Json
+
+   $auth = Invoke-RestMethod -Uri "http://localhost:8080/api/auth/login" `
+       -Method Post -ContentType "application/json" -Body $login
+   $headers = @{ Authorization = "Bearer $($auth.accessToken)" }
+   ```
+
+   A janela de credenciais é do Windows, mas recebe o usuário e a senha do
+   **Lumenet**, não necessariamente os do Windows. Não compartilhe a senha ou o
+   token. Se o login falhar, corrija as credenciais antes de continuar.
+
+3. Envie o evento de teste:
+
+   ```powershell
+   $log = @{
+       lines = @(@{
+           timestamp = (Get-Date).ToUniversalTime().ToString("o")
+           source_device = "teste"
+           action = "DENY"
+           source_address = "192.0.2.10"
+           destination_address = "192.0.2.20"
+           destination_port = 443
+           protocol = "TCP"
+       })
+   } | ConvertTo-Json -Depth 4
+
+   Invoke-RestMethod -Uri "http://localhost:8080/api/logs" `
+       -Method Post -Headers $headers -ContentType "application/json" -Body $log
+   ```
+
+4. Confira se a resposta mostra `accepted` igual a `1` e `rejected` vazio. Na
+   interface, abra o incidente e clique em **Carregar logs**: deve aparecer
+   uma linha com origem `teste`. Ela é fictícia e não representa tráfego real
+   nem necessariamente pertence ao dispositivo do incidente.
+
+#### Envio de eventos reais
+
+Configure o equipamento, coletor ou script responsável pelos eventos para
+autenticar-se em `POST /api/auth/login` com uma conta `ADMIN` e enviar lotes
+para `POST /api/logs`, com o token no cabeçalho
+`Authorization: Bearer <token>` e `Content-Type: application/json`. Tokens
+expiram em 15 minutos; a integração precisa obter outro quando necessário.
+Proteja as credenciais e o token, e use uma conexão segura em produção.
+
+O Lumenet recebe o formato abaixo; ele não interpreta diretamente formatos
+específicos de fabricantes. Quando necessário, o coletor deve convertê-los para
+esses campos antes do envio:
 
 ```json
-{"timestamp":"2026-12-05T12:30:00Z","source_device":"firewall-01","action":"DENY","source_address":"192.168.1.10","destination_address":"203.0.113.20","destination_port":443,"protocol":"TCP"}
-{"timestamp":"2026-12-05T12:31:00Z","source_device":"switch-01","action":"ALLOW","source_address":"192.168.1.11","destination_address":"203.0.113.21","destination_port":80,"protocol":"TCP"}
+{
+  "lines": [
+    {"timestamp":"2026-12-05T12:30:00Z","source_device":"firewall-01","action":"DENY","source_address":"192.168.1.10","destination_address":"203.0.113.20","destination_port":443,"protocol":"TCP"},
+    {"timestamp":"2026-12-05T12:31:00Z","source_device":"switch-01","action":"ALLOW","source_address":"192.168.1.11","destination_address":"203.0.113.21","destination_port":80,"protocol":"TCP"}
+  ]
+}
 ```
 
-- `action`: `ALLOW`, `DENY` ou `DROP`.
-- `protocol`: `TCP`, `UDP` ou `ICMP`.
-- `timestamp`: instante com fuso horário.
-- `source_address` e `destination_address`: IPv4 ou IPv6.
-- `destination_port`: entre 1 e 65535.
+Todos os campos são obrigatórios:
 
-O lote aceita até 500 linhas e 256 KB. Linhas inválidas são reportadas
-individualmente na resposta.
+| Campo | Conteúdo |
+|---|---|
+| `timestamp` | Data e hora do evento em ISO 8601 com fuso, por exemplo `2026-12-05T12:30:00Z` |
+| `source_device` | Nome não vazio da origem que registrou o evento |
+| `action` | `ALLOW`, `DENY` ou `DROP` |
+| `source_address`, `destination_address` | Endereços IPv4 ou IPv6 |
+| `destination_port` | Número inteiro de 1 a 65535, inclusive para `ICMP` |
+| `protocol` | `TCP`, `UDP` ou `ICMP` |
+
+Cada lote aceita até 500 objetos e 256 KB. A resposta informa `accepted` e uma
+lista `rejected`, cujos itens incluem `lineNumber` e `reason`; os demais
+registros válidos do lote podem ser aceitos. A integração deve verificar essa
+resposta e tratar registros rejeitados, em vez de assumir que todos foram
+armazenados.
+
+#### Se nenhum log aparecer
+
+- Confirme que a fonte enviou eventos e que a resposta indicou registros
+  aceitos; verifique os motivos em `rejected`.
+- Confira o horário e fuso do evento, a abertura e o fechamento do incidente e
+  a janela selecionada. Para um incidente fechado, um teste enviado muito depois
+  do fechamento não aparecerá nessa consulta.
+- Uma resposta HTTP `401` indica autenticação necessária ou token expirado;
+  faça login novamente. Uma resposta `403` indica que a conta não tem permissão
+  de `ADMIN` para enviar logs.
+- Confira o endereço e a porta da API. Se necessário, use a consulta
+  `GET /api/logs` com um token válido para verificar os eventos armazenados
+  independentemente do incidente.
 
 ## Testes
 

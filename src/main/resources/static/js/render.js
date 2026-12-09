@@ -306,7 +306,9 @@ export function renderIncidentLogs(table, tableBody, emptyState, logs) {
 
     if (logs.length === 0) {
         table.hidden = true;
-        emptyState.textContent = "Nenhum log encontrado nesta janela.";
+        emptyState.textContent = "Nenhum log encontrado nesta janela. "
+            + "As verificações não geram logs automaticamente; "
+            + "eles precisam ser enviados à API por um administrador.";
         emptyState.hidden = false;
         return;
     }
