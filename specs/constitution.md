@@ -49,6 +49,7 @@
     - Recusa endereços de metadados de nuvem no cadastro
     ```
   - Merge commits ficam isentos
+- O assistente nunca executa `git commit` nem `git push`; após mudanças relevantes no código, sempre envia nesta conversa uma mensagem de commit no padrão acima, para o usuário realizar o commit e o push manualmente
 - Código que o autor não consegue explicar em voz alta não entra no projeto
 
 ## Governança

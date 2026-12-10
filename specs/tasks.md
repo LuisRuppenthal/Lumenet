@@ -1,5 +1,7 @@
 # Tarefas
 
+> O assistente não deve executar `git commit` nem `git push`. Após mudanças relevantes no código, deve sempre enviar nesta conversa uma mensagem de commit conforme o padrão em `constitution.md`, para o usuário realizar o commit e o push manualmente.
+
 | ID | Tarefa | Origem | Depende de | Concluída quando |
 |---|---|---|---|---|
 | T-01 | Criar projeto, estrutura de pastas, Docker Compose e pipeline de CI | Constituição | | Projeto compila e o pipeline fica verde |
@@ -49,10 +51,11 @@
 | T-45 | Documentar manutenção de endereços DHCP | RF-19, D-20 | T-44 | README explica que o nome cadastrado é um rótulo e que a reserva é vinculada ao MAC; documenta um fluxo manual independente de fabricante, sem presumir nomes de dispositivos ou modelos de roteador antecipadamente; recomenda verificar MAC, concessões, reservas, conflitos e CIDR autorizado; oferece alternativa DNS local; explica que quem não administra o roteador encaminha uma solicitação ao responsável sem credenciais; esclarece que o Lumenet não integra com roteadores nem consulta concessões |
 | T-46 | Solicitar ou criar reserva DHCP | RF-19, D-20 | T-45 | No momento da manutenção, selecionar os dispositivos pelo nome cadastrado no Lumenet; confirmar o MAC na lista de clientes DHCP ou no próprio aparelho; verificar concessões, reservas e conflitos; solicitar ao administrador ou associar o MAC a um IP disponível dentro de um CIDR autorizado; se a pessoa não tiver acesso administrativo, preparar solicitação com rótulo, endereço cadastrado, MAC confirmado, IP pretendido e CIDR; não incluir nem registrar credenciais |
 | T-47 | Atualizar e validar endereços DHCP no Lumenet | RF-19, D-20 | T-46 | Após a reserva, renovar a concessão no dispositivo sem reiniciar toda a rede como procedimento padrão e confirmar o IP recebido; quando necessário, atualizar o `Host` cadastrado por `PUT /api/devices/{id}` ou cadastrar o dispositivo após a reserva; para DNS local, confirmar que o nome resolve para endereço autorizado; executar uma verificação para confirmar conectividade |
-| T-48 | Exibir IP e MAC dos dispositivos | RF-20, RN-27 | T-33, T-38, T-39 | Modelo e API incluem MAC opcional com persistência Flyway; cadastro manual aceita MAC válido; descoberta pode preencher o MAC disponível a partir da resolução local; tabela mostra colunas IP e MAC; ausência de MAC aparece como "—"; testes cobrem cadastro, alteração, resposta da API, tabela e casos de MAC ausente ou inválido |
+| T-48 | Exibir IP e aliases MAC dos dispositivos | RF-20, RN-27 | T-33, T-38, T-39 | Modelo e API persistem uma lista ordenada de aliases MAC normalizados e mantêm compatibilidade com o campo singular legado; cadastro e edição aceitam um MAC por linha; descoberta pode preencher um alias disponível a partir da resolução local; tabela mostra IP e todos os aliases; ausência de aliases aparece como "—"; testes cobrem migração, cadastro, alteração, resposta da API, tabela e valores ausentes ou inválidos |
 | T-49 | Separar dispositivos por CIDR e permitir exclusão | RF-21, RN-28 | T-40, T-48 | Interface cria uma tabela recolhível para cada CIDR autorizado e uma tabela para nomes DNS ou endereços fora da classificação; ADMIN pode excluir com confirmação, a API desativa sem apagar histórico e o dispositivo deixa de aparecer na listagem; estados vazio, 401 e 403 são tratados; testes unitários e de integração cobrem agrupamento IPv4, desativação e ocultação da listagem |
 | T-50 | Editar dispositivos pela interface | RF-22, RN-07, RN-13, RN-29 | T-38, T-49 | ADMIN abre edição com os valores atuais, salva via PUT e recebe atualização na tabela; validação e conflitos preservam os dados digitados; READER não vê a ação e a API recusa edição sem ADMIN; mudanças operacionais fecham incidente aberto e reiniciam falhas; testes cobrem preenchimento, atualização, validação, autorização e efeitos operacionais |
 | T-51 | Agrupar métricas do Painel por CIDR | RF-23, RN-30 | T-36, T-40 | Disponibilidade, instabilidade e negações são mostradas em tabelas recolhíveis por CIDR; grupos iniciam abertos e podem ser recolhidos sem reload; entradas sem CIDR ficam em grupo identificado; API de métricas revela apenas o CIDR por dispositivo, sem liberar a listagem administrativa a LEITOR; testes cobrem resolução IPv4/IPv6, CIDRs sobrepostos e ausência de correspondência |
+| T-52 | Recuperar endereço após falha usando aliases MAC | RF-24, RN-02, RN-27 | T-41, T-48 | Após uma falha, a busca considera apenas a interseção entre CIDRs autorizados vigentes e redes IPv4 diretamente conectadas; respeita limites de 256 endereços, 5 segundos, 32 sondagens simultâneas e 250 ms por sonda; atualiza `Host` somente para correspondência alcançável e única, revalida a política e repete a verificação; sem alias, sem correspondência, com correspondências ambíguas, outra descoberta ativa, sem rede local autorizada ou acima do limite, mantém `Host` e registra o motivo; testes cobrem esses casos e os limites |
 
 ## Marcos
 
@@ -71,6 +74,7 @@
 | M10 | T-49 | Próxima alteração da interface de dispositivos |
 | M11 | T-50 | Próxima alteração da interface de dispositivos |
 | M12 | T-51 | Próxima alteração do Painel |
+| M13 | T-52 | Próxima alteração do monitoramento |
 
 Corte de segurança: se o M2 não estiver pronto em 31/01, reduzir para
 analisador de arquivos de exemplo, sem endpoint de ingestão, e manter o
