@@ -145,7 +145,14 @@ public class CheckScheduler {
             }
 
             TcpCheckOutcome outcome = check(current);
-            if (!outcome.success() && !current.getMacAddresses().isEmpty()) {
+            boolean hostMacMismatch = outcome.success()
+                    && !current.getMacAddresses().isEmpty()
+                    && deviceDiscoveryService.isHostMacMismatch(
+                            current.getHost(),
+                            current.getMacAddresses()
+                    );
+            if ((!outcome.success() || hostMacMismatch)
+                    && !current.getMacAddresses().isEmpty()) {
                 DeviceMacRecoveryResult recovery =
                         deviceDiscoveryService.recoverHost(current.getMacAddresses());
                 if (recovery.recovered()
@@ -160,11 +167,21 @@ public class CheckScheduler {
                         );
                     }
                 } else {
+                    String recoveryMessage;
+                    if (hostMacMismatch) {
+                        recoveryMessage = "O IP atual responde com um MAC diferente dos "
+                                + "cadastrados; "
+                                + (recovery.recovered()
+                                        ? "a recuperação não encontrou um IP diferente"
+                                        : recovery.message());
+                    } else {
+                        recoveryMessage = recovery.recovered()
+                                ? "O MAC corresponde ao Host atual; o endereço não foi alterado"
+                                : recovery.message();
+                    }
                     outcome = withRecoveryMessage(
                             outcome,
-                            recovery.recovered()
-                                    ? "O MAC corresponde ao Host atual; o endereço não foi alterado"
-                                    : recovery.message()
+                            recoveryMessage
                     );
                 }
             }

@@ -97,6 +97,29 @@ public class DeviceDiscoveryService {
         return new DeviceDiscoveryStatusResponse(allowedTargetPolicy.hasAllowedCidrs());
     }
 
+    public boolean isHostMacMismatch(String host, Collection<String> macAddresses) {
+        if (host == null || host.isBlank() || macAddresses == null
+                || !allowedTargetPolicy.isAllowed(host)) {
+            return false;
+        }
+
+        Set<String> normalizedMacAddresses = new LinkedHashSet<>();
+        for (String macAddress : macAddresses) {
+            if (macAddress != null && !macAddress.isBlank()) {
+                normalizedMacAddresses.add(Device.normalizeMacAddress(macAddress));
+            }
+        }
+        if (normalizedMacAddresses.isEmpty()) {
+            return false;
+        }
+
+        String observedMacAddress = macAddressResolver.resolve(host);
+        return observedMacAddress != null
+                && !normalizedMacAddresses.contains(
+                        Device.normalizeMacAddress(observedMacAddress)
+                );
+    }
+
     public DeviceDiscoveryResponse discover(String cidr) {
         if (!allowedTargetPolicy.hasAllowedCidrs()) {
             throw new DeviceDiscoveryException(

@@ -309,6 +309,130 @@ class CheckSchedulerTest {
                 .processCheckOutcome(Objects.requireNonNull(device.getId()), true);
     }
 
+    @SuppressWarnings("null")
+    @Test
+    void updatesHostWhenSuccessfulIpRespondsWithAnUnregisteredMac() throws Exception {
+        Device device = Device.withMacAddresses(
+                "wireless device",
+                "192.0.2.1",
+                List.of("AA:BB:CC:DD:EE:01"),
+                DeviceType.COMPUTER,
+                CheckType.TCP,
+                443,
+                null,
+                null,
+                10,
+                1000
+        );
+        setId(device);
+        when(repository.findAll()).thenReturn(List.of(device));
+        when(repository.findById(Objects.requireNonNull(device.getId())))
+                .thenReturn(Optional.of(device));
+        when(tcpChecker.check(device)).thenAnswer(invocation ->
+                device.getHost().equals("192.0.2.1")
+                        ? TcpCheckOutcome.successful(98)
+                        : TcpCheckOutcome.successful(20)
+        );
+        when(deviceDiscoveryService.isHostMacMismatch(
+                device.getHost(),
+                device.getMacAddresses()
+        )).thenReturn(true);
+        when(deviceDiscoveryService.recoverHost(device.getMacAddresses()))
+                .thenReturn(new DeviceMacRecoveryResult("192.0.2.2", null));
+        CountDownLatch saved = new CountDownLatch(1);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            saved.countDown();
+            return invocation.getArgument(0);
+        }).when(checkResultRepository).save(org.mockito.Mockito.any(CheckResult.class));
+
+        CheckScheduler scheduler = new CheckScheduler(
+                repository,
+                tcpChecker,
+                httpChecker,
+                icmpChecker,
+                checkResultRepository,
+                incidentService,
+                deviceDiscoveryService,
+                Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
+                executor
+        );
+        schedulers.add(scheduler);
+
+        scheduler.runScheduledChecks();
+
+        assertTrue(saved.await(1, TimeUnit.SECONDS));
+        assertEquals("192.0.2.2", device.getHost());
+        org.mockito.Mockito.verify(repository).saveAndFlush(device);
+        org.mockito.Mockito.verify(tcpChecker, org.mockito.Mockito.times(2)).check(device);
+        org.mockito.Mockito.verify(incidentService)
+                .processCheckOutcome(Objects.requireNonNull(device.getId()), true);
+    }
+
+    @SuppressWarnings("null")
+    @Test
+    void recordsFailureWhenSuccessfulIpHasDifferentMacAndCannotBeRecovered() throws Exception {
+        Device device = Device.withMacAddresses(
+                "wireless device",
+                "192.0.2.1",
+                List.of("AA:BB:CC:DD:EE:01"),
+                DeviceType.COMPUTER,
+                CheckType.TCP,
+                443,
+                null,
+                null,
+                10,
+                1000
+        );
+        setId(device);
+        when(repository.findAll()).thenReturn(List.of(device));
+        when(repository.findById(Objects.requireNonNull(device.getId())))
+                .thenReturn(Optional.of(device));
+        when(tcpChecker.check(device)).thenReturn(TcpCheckOutcome.successful(98));
+        when(deviceDiscoveryService.isHostMacMismatch(
+                device.getHost(),
+                device.getMacAddresses()
+        )).thenReturn(true);
+        when(deviceDiscoveryService.recoverHost(device.getMacAddresses()))
+                .thenReturn(new DeviceMacRecoveryResult(
+                        null,
+                        "Nenhum dispositivo com os MACs cadastrados foi encontrado"
+                ));
+        CountDownLatch saved = new CountDownLatch(1);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            saved.countDown();
+            return invocation.getArgument(0);
+        }).when(checkResultRepository).save(org.mockito.Mockito.any(CheckResult.class));
+
+        CheckScheduler scheduler = new CheckScheduler(
+                repository,
+                tcpChecker,
+                httpChecker,
+                icmpChecker,
+                checkResultRepository,
+                incidentService,
+                deviceDiscoveryService,
+                Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
+                executor
+        );
+        schedulers.add(scheduler);
+
+        scheduler.runScheduledChecks();
+
+        assertTrue(saved.await(1, TimeUnit.SECONDS));
+        org.mockito.ArgumentCaptor<CheckResult> captor =
+                org.mockito.ArgumentCaptor.forClass(CheckResult.class);
+        org.mockito.Mockito.verify(checkResultRepository).save(captor.capture());
+        assertFalse(captor.getValue().isSuccess());
+        assertTrue(captor.getValue().getErrorMessage().contains(
+                "O IP atual responde com um MAC diferente"
+        ));
+        assertEquals("192.0.2.1", device.getHost());
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never())
+                .saveAndFlush(device);
+        org.mockito.Mockito.verify(incidentService)
+                .processCheckOutcome(Objects.requireNonNull(device.getId()), false);
+    }
+
     private CheckScheduler schedulerAt(Instant instant) {
         CheckScheduler scheduler = new CheckScheduler(
                 repository,

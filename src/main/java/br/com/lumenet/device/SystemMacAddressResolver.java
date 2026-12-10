@@ -64,7 +64,7 @@ public class SystemMacAddressResolver implements MacAddressResolver {
             )) {
                 String line;
                 while ((line = reader.readLine()) != null) {
-                    if (!line.contains(host)) {
+                    if (!isHostEntry(line, host)) {
                         continue;
                     }
                     Matcher matcher = MAC_PATTERN.matcher(line);
@@ -80,6 +80,18 @@ public class SystemMacAddressResolver implements MacAddressResolver {
             }
         }
         return null;
+    }
+
+    static boolean isHostEntry(String line, String host) {
+        String[] fields = line.trim().split("\\s+");
+        if (fields.length < 2) {
+            return false;
+        }
+        String entryHost = fields[0];
+        if (entryHost.startsWith("(") && entryHost.endsWith(")")) {
+            entryHost = entryHost.substring(1, entryHost.length() - 1);
+        }
+        return entryHost.equals(host);
     }
 
     private boolean isWindows() {

@@ -247,8 +247,10 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   - o Painel pode exibir somente o CIDR associado a cada dispositivo de métrica
     para todos os perfis autenticados; não expõe a listagem completa nem a
     administração de CIDRs para LEITOR
-- RF-24: após uma verificação falhar, o sistema pode recuperar automaticamente
-  o endereço atual do dispositivo usando os MACs cadastrados
+- RF-24: após uma verificação falhar, ou quando um IP que respondeu estiver
+  associado localmente a um MAC diferente dos cadastrados, o sistema pode
+  recuperar automaticamente o endereço atual do dispositivo usando os MACs
+  cadastrados
   - a busca considera somente o espaço IPv4 que está simultaneamente em um
     CIDR autorizado vigente e diretamente conectado ao Lumenet; redes roteadas,
     incluindo outras VLANs, não são varridas porque o MAC visível pode ser o do
@@ -261,6 +263,9 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
     a esse mecanismo podem não ser encontrados mesmo que TCP ou HTTP funcione
   - somente um endereço alcançável com MAC correspondente e único pode
     substituir `Host`; a política de alvos é revalidada antes da atualização
+  - se o IP cadastrado responder com um MAC diferente, ele não é considerado
+    uma verificação bem-sucedida; sem uma recuperação única, a falha é registrada
+    com o motivo
   - após uma atualização única, a verificação original é repetida contra o
     novo `Host`; o resultado final segue a política normal de falhas e
     incidentes
@@ -526,10 +531,10 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   credenciais, alternativa de DNS local, recuperação do `Host` por aliases MAC,
   os limites de busca e a atualização manual quando a recuperação não se
   aplica; deixa claro que o Lumenet não altera configurações do roteador
-- Após uma falha, um MAC único encontrado em uma rede IPv4 autorizada e
-  diretamente conectada atualiza o `Host` e dispara nova verificação; redes
-  roteadas, escopos acima de 256 endereços e correspondências ambíguas não
-  alteram o `Host`
+- Após uma falha ou ao detectar que um IP responsivo pertence a outro MAC, um
+  MAC único encontrado em uma rede IPv4 autorizada e diretamente conectada
+  atualiza o `Host` e dispara nova verificação; redes roteadas, escopos acima
+  de 256 endereços e correspondências ambíguas não alteram o `Host`
 - As três métricas do painel batem com os dados de um conjunto de teste
 - Após reiniciar a aplicação, os dados persistidos continuam disponíveis
 - Sem login, a interface não mostra nenhum dado do sistema; com usuário e

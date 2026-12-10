@@ -50,6 +50,37 @@ class DeviceDiscoveryServiceTest {
     }
 
     @Test
+    void detectsWhenAReachableHostUsesAnUnregisteredMac() {
+        AtomicReference<String> observedMacAddress =
+                new AtomicReference<>("AA:BB:CC:DD:EE:99");
+        DeviceDiscoveryService service = new DeviceDiscoveryService(
+                new AllowedTargetPolicy(List.of("192.0.2.0/24"), false),
+                (address, timeout) -> true,
+                host -> observedMacAddress.get(),
+                Duration.ofSeconds(1)
+        );
+
+        assertTrue(service.isHostMacMismatch(
+                "192.0.2.1",
+                List.of("AA:BB:CC:DD:EE:01")
+        ));
+        observedMacAddress.set("aa-bb-cc-dd-ee-01");
+        assertFalse(service.isHostMacMismatch(
+                "192.0.2.1",
+                List.of("AA:BB:CC:DD:EE:01")
+        ));
+        observedMacAddress.set(null);
+        assertFalse(service.isHostMacMismatch(
+                "192.0.2.1",
+                List.of("AA:BB:CC:DD:EE:01")
+        ));
+        assertFalse(service.isHostMacMismatch(
+                "198.51.100.1",
+                List.of("AA:BB:CC:DD:EE:01")
+        ));
+    }
+
+    @Test
     void rejectsCidrOutsideConfiguredNetworksBeforeProbing() {
         AtomicInteger probes = new AtomicInteger();
         DeviceDiscoveryService service = new DeviceDiscoveryService(
