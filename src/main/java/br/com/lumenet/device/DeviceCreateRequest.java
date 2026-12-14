@@ -14,8 +14,18 @@ public record DeviceCreateRequest(
         String httpPath,
         Integer expectedStatus,
         Integer intervalSeconds,
-        Integer timeoutMs
+        Integer timeoutMs,
+        LatencyThresholds latencyThresholds
 ) {
+
+    public DeviceCreateRequest(
+            String name, String host, String macAddress, List<String> macAddresses,
+            DeviceType type, CheckType checkType, Integer port, String httpPath,
+            Integer expectedStatus, Integer intervalSeconds, Integer timeoutMs
+    ) {
+        this(name, host, macAddress, macAddresses, type, checkType, port, httpPath,
+                expectedStatus, intervalSeconds, timeoutMs, null);
+    }
 
     public DeviceCreateRequest(
             String name,

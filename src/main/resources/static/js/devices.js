@@ -14,6 +14,14 @@ const DEVICE_TYPE_LABELS = {
     MOBILE: "Celular",
     OTHER: "Outro dispositivo"
 };
+const LATENCY_STATUS_LABELS = {
+    DARK_GREEN: "Verde-escuro",
+    GREEN: "Verde",
+    YELLOW: "Amarelo",
+    ORANGE: "Laranja",
+    RED: "Vermelho",
+    GRAY: "Cinza"
+};
 
 let startDevicesPage;
 let clearDevicesPage;
@@ -127,6 +135,8 @@ export function toDeviceRow(device, checks) {
             host: typeof device.host === "string" ? device.host : "—",
             macAddress: deviceMacAddressLabel(device),
             status: "sem verificações recentes",
+            latencyStatus: "GRAY",
+            statusText: "Cinza: sem verificações recentes",
             latency: "—"
         };
     }
@@ -135,6 +145,8 @@ export function toDeviceRow(device, checks) {
             || !["SUCCESS", "FAILURE", "NOT_CHECKED", "UNKNOWN"]
                 .includes(latestCheck.connectivity)
             || typeof latestCheck.reasonDescription !== "string"
+            || typeof latestCheck.latencyStatusDescription !== "string"
+            || !Object.hasOwn(LATENCY_STATUS_LABELS, latestCheck.latencyStatus)
             || typeof latestCheck.latencyMs !== "number"
             || !Number.isFinite(latestCheck.latencyMs)) {
         throw new Error("A resposta da API contém uma verificação inválida.");
@@ -152,6 +164,8 @@ export function toDeviceRow(device, checks) {
         host: typeof device.host === "string" ? device.host : "—",
         macAddress: deviceMacAddressLabel(device),
         status,
+        latencyStatus: latestCheck.latencyStatus,
+        statusText: `${LATENCY_STATUS_LABELS[latestCheck.latencyStatus]}: ${latestCheck.latencyStatusDescription}`,
         latency: latestCheck.connectivity === "NOT_CHECKED"
             ? "—"
             : `${latestCheck.latencyMs} ms`
@@ -183,7 +197,7 @@ export function toDeviceCreatePayload(values) {
         .split(/[\s,;]+/)
         .map(address => address.trim())
         .filter(address => address !== "");
-    return {
+    const payload = {
         name: values.get("name").trim(),
         host: values.get("host").trim(),
         macAddress: macAddresses[0] ?? null,
@@ -198,6 +212,15 @@ export function toDeviceCreatePayload(values) {
         intervalSeconds: Number(values.get("intervalSeconds")),
         timeoutMs: Number(values.get("timeoutMs"))
     };
+    if (values.get("latencyDarkGreen") != null) {
+        payload.latencyThresholds = {
+            darkGreen: Number(values.get("latencyDarkGreen")),
+            green: Number(values.get("latencyGreen")),
+            yellow: Number(values.get("latencyYellow")),
+            orange: Number(values.get("latencyOrange"))
+        };
+    }
+    return payload;
 }
 
 export function deviceCreationErrorMessage(error) {
@@ -541,6 +564,14 @@ export function initializeDevicesPage() {
             String(device.intervalSeconds);
         requiredElement("#device-timeout", HTMLInputElement).value =
             String(device.timeoutMs);
+        for (const [id, value] of [
+            ["#latency-dark-green", device.latencyThresholds.darkGreen],
+            ["#latency-green", device.latencyThresholds.green],
+            ["#latency-yellow", device.latencyThresholds.yellow],
+            ["#latency-orange", device.latencyThresholds.orange]
+        ]) {
+            requiredElement(id, HTMLInputElement).value = String(value);
+        }
         updateCheckFields();
         setFormMode(true);
         deviceFormMessage.textContent = "";

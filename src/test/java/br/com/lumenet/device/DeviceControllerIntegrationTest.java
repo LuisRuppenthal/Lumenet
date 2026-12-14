@@ -84,6 +84,39 @@ class DeviceControllerIntegrationTest {
     }
 
     @Test
+    void persistsThresholdsAndRejectsInvalidOrUnauthorizedChanges() throws Exception {
+        String base = validDeviceJson("Core router");
+        mockMvc.perform(post("/api/devices").contentType(JSON_MEDIA_TYPE).content(base))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.latencyThresholds.darkGreen").value(20));
+        UUID id = deviceRepository.findAll().getFirst().getId();
+        String custom = base.replace("\"timeoutMs\": 1000",
+                "\"timeoutMs\": 1000, \"latencyThresholds\": "
+                        + "{\"darkGreen\": 10, \"green\": 30, \"yellow\": 60, \"orange\": 120}");
+        mockMvc.perform(put("/api/devices/{id}", id).contentType(JSON_MEDIA_TYPE).content(custom))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.latencyThresholds.green").value(30));
+        mockMvc.perform(put("/api/devices/{id}", id).contentType(JSON_MEDIA_TYPE)
+                        .content(custom.replace("\"green\": 30", "\"green\": 10")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.latencyThresholds").exists());
+        mockMvc.perform(put("/api/devices/{id}", id).contentType(JSON_MEDIA_TYPE)
+                        .content(custom.replace("\"green\": 30", "\"green\": 30.5")))
+                .andExpect(status().isBadRequest());
+        JwtTestSupport.withoutToken(webApplicationContext)
+                .perform(put("/api/devices/{id}", id).contentType(JSON_MEDIA_TYPE).content(base))
+                .andExpect(status().isUnauthorized());
+        JwtTestSupport.withRoleToken(webApplicationContext, jwtTokenService, AppUserRole.READER)
+                .perform(put("/api/devices/{id}", id).contentType(JSON_MEDIA_TYPE).content(base))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/devices/{id}", id).contentType(JSON_MEDIA_TYPE).content(base))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.latencyThresholds.green").value(30));
+        org.junit.jupiter.api.Assertions.assertEquals(30, jdbcTemplate.queryForObject(
+                "SELECT latency_green_ms FROM device WHERE id = ?", Integer.class, id));
+    }
+
+    @Test
     void createsDeviceWithMultipleInterfaceMacAddresses() throws Exception {
         mockMvc.perform(post("/api/devices")
                         .contentType(JSON_MEDIA_TYPE)

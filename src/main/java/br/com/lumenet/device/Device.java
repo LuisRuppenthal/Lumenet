@@ -98,6 +98,18 @@ public class Device {
     @Column(name = "consecutive_failures", nullable = false)
     private Integer consecutiveFailures = 0;
 
+    @Column(name = "latency_dark_green_ms", nullable = false)
+    private int latencyDarkGreenMs = 20;
+
+    @Column(name = "latency_green_ms", nullable = false)
+    private int latencyGreenMs = 50;
+
+    @Column(name = "latency_yellow_ms", nullable = false)
+    private int latencyYellowMs = 100;
+
+    @Column(name = "latency_orange_ms", nullable = false)
+    private int latencyOrangeMs = 200;
+
     @Column(name = "created_at_utc", nullable = false)
     private Instant createdAtUtc;
 
@@ -218,6 +230,24 @@ public class Device {
 
     public Integer getTimeoutMs() {
         return timeoutMs;
+    }
+
+    public LatencyThresholds getLatencyThresholds() {
+        return new LatencyThresholds(
+                latencyDarkGreenMs, latencyGreenMs, latencyYellowMs, latencyOrangeMs);
+    }
+
+    public void setLatencyThresholds(LatencyThresholds thresholds) {
+        if (thresholds == null || !thresholds.isValid()) {
+            throw new DeviceValidationException(new DeviceValidationResult(java.util.Map.of(
+                    "latencyThresholds",
+                    List.of("Os quatro limites de latência devem ser inteiros positivos e crescentes")
+            )));
+        }
+        latencyDarkGreenMs = thresholds.darkGreen();
+        latencyGreenMs = thresholds.green();
+        latencyYellowMs = thresholds.yellow();
+        latencyOrangeMs = thresholds.orange();
     }
 
     public Integer getConsecutiveFailures() {

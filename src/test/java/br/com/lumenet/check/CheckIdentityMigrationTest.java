@@ -92,6 +92,12 @@ class CheckIdentityMigrationTest {
                 "SELECT consecutive_failures FROM device WHERE id = ?", Integer.class, deviceId));
         assertEquals("OPEN", jdbc.queryForObject(
                 "SELECT status FROM incident WHERE id = ?", String.class, incidentId));
+        assertEquals(20, jdbc.queryForObject(
+                "SELECT latency_dark_green_ms FROM device WHERE id = ?", Integer.class, deviceId));
+        assertEquals(200, jdbc.queryForObject(
+                "SELECT latency_orange_ms FROM device WHERE id = ?", Integer.class, deviceId));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(
+                "UPDATE device SET latency_green_ms = 20 WHERE id = ?", deviceId));
         assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
                 UPDATE check_result SET outcome = 'CONFIRMED_SUCCESS',
                     connectivity = 'SUCCESS'

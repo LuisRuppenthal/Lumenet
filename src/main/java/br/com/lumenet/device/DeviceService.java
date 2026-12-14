@@ -50,6 +50,9 @@ public class DeviceService {
                 request.intervalSeconds(),
                 request.timeoutMs()
         );
+        if (request.latencyThresholds() != null) {
+            device.setLatencyThresholds(request.latencyThresholds());
+        }
         return create(device);
     }
 
@@ -112,6 +115,9 @@ public class DeviceService {
             throw new DuplicateDeviceNameException(request.name());
         }
 
+        if (request.latencyThresholds() != null) {
+            device.setLatencyThresholds(request.latencyThresholds());
+        }
         boolean operationalChange = device.update(request);
         DeviceValidationResult validation = deviceValidator.validate(device);
         if (!validation.isValid()) {

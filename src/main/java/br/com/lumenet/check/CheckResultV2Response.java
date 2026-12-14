@@ -13,6 +13,8 @@ public record CheckResultV2Response(
         CheckReason reason,
         String reasonDescription,
         long latencyMs,
+        LatencyStatus latencyStatus,
+        String latencyStatusDescription,
         String errorMessage,
         Boolean legacySuccess,
         Evidence evidence
@@ -30,6 +32,8 @@ public record CheckResultV2Response(
     }
 
     static CheckResultV2Response from(CheckResult result) {
+        Instant now = Instant.now();
+        LatencyStatus status = LatencyStatus.forResult(result, now);
         Evidence evidence = result.getEvidenceAtUtc() == null ? null : new Evidence(
                 result.getObservedMac(),
                 result.getEvidenceAddress(),
@@ -50,6 +54,10 @@ public record CheckResultV2Response(
                 result.getOutcomeReason(),
                 result.getOutcomeReason().description(),
                 result.getLatencyMs(),
+                status,
+                !LatencyStatus.isRecent(result, now) ? "sem verificações recentes"
+                        : status == LatencyStatus.GRAY && result.getOutcome() == CheckOutcome.CONFIRMED_SUCCESS
+                                ? "Latência indisponível" : result.getOutcomeReason().description(),
                 result.getErrorMessage(),
                 result.getOutcomeReason() == CheckReason.LEGACY ? result.isSuccess() : null,
                 evidence

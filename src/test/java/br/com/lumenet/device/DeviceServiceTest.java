@@ -163,6 +163,22 @@ class DeviceServiceTest {
         }
     }
 
+    @Test
+    void validatesThresholdsWithoutChangingExistingValues() {
+        Device device = validDevice();
+        assertEquals(new LatencyThresholds(20, 50, 100, 200), device.getLatencyThresholds());
+        LatencyThresholds custom = new LatencyThresholds(10, 30, 60, 120);
+        device.setLatencyThresholds(custom);
+        for (LatencyThresholds invalid : List.of(
+                new LatencyThresholds(0, 30, 60, 120),
+                new LatencyThresholds(10, 10, 60, 120),
+                new LatencyThresholds(10, 30, 120, 60),
+                new LatencyThresholds(null, 30, 60, 120))) {
+            assertThrows(DeviceValidationException.class, () -> device.setLatencyThresholds(invalid));
+            assertEquals(custom, device.getLatencyThresholds());
+        }
+    }
+
     private static DeviceCreateRequest validRequest() {
         return new DeviceCreateRequest(
                 "Core router",

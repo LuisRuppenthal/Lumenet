@@ -36,6 +36,7 @@ export function renderDeviceGroups(
             "Tipo",
             "IP",
             "MAC",
+            "Status",
             "Última verificação",
             "Latência",
             ...(canManage ? ["Ações"] : [])
@@ -54,10 +55,21 @@ export function renderDeviceGroups(
                 device.name,
                 device.type,
                 device.host,
-                device.macAddress,
-                device.status,
-                device.latency
+                device.macAddress
             ]) {
+                const cell = document.createElement("td");
+                cell.textContent = value;
+                row.append(cell);
+            }
+            const statusCell = document.createElement("td");
+            const dot = document.createElement("span");
+            dot.className = `latency-dot latency-dot-${device.latencyStatus}`;
+            dot.setAttribute("aria-hidden", "true");
+            const statusText = document.createElement("span");
+            statusText.textContent = device.statusText;
+            statusCell.append(dot, statusText);
+            row.append(statusCell);
+            for (const value of [device.status, device.latency]) {
                 const cell = document.createElement("td");
                 cell.textContent = value;
                 row.append(cell);
@@ -90,7 +102,7 @@ export function renderDeviceGroups(
         if (group.devices.length === 0) {
             const row = document.createElement("tr");
             const cell = document.createElement("td");
-            cell.colSpan = canManage ? 7 : 6;
+            cell.colSpan = canManage ? 8 : 7;
             cell.textContent = "Nenhum dispositivo neste CIDR.";
             row.append(cell);
             body.append(row);

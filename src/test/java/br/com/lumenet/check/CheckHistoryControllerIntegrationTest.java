@@ -309,6 +309,30 @@ class CheckHistoryControllerIntegrationTest {
                 .andExpect(jsonPath("$.items[3].result").value("CONFIRMED_SUCCESS"));
     }
 
+    @Test
+    void v2ReturnsStatusCalculatedWithCurrentDeviceThresholds() throws Exception {
+        Device device = deviceRepository.saveAndFlush(Device.withMacAddresses(
+                "Latency status", "192.0.2.10", List.of("AA:BB:CC:DD:EE:01"),
+                DeviceType.SERVER, CheckType.TCP, 443, null, null, 10, 1000));
+        device.setLatencyThresholds(new br.com.lumenet.device.LatencyThresholds(5, 10, 15, 20));
+        deviceRepository.saveAndFlush(device);
+        Instant checkedAt = Instant.now().minusSeconds(1);
+        UUID checkId = UUID.randomUUID();
+        IdentityAssessment confirmed = IdentityAssessment.assess(
+                device.getMacAddresses(), checkId, device.getHost(), checkedAt,
+                new IdentityEvidence(checkId, device.getHost(), "AA:BB:CC:DD:EE:01",
+                        "ethernet", "synthetic", checkedAt, Duration.ZERO));
+        checkResultRepository.saveAndFlush(CheckResult.fromCheck(
+                device, checkedAt, TcpCheckOutcome.successful(10), confirmed));
+
+        mockMvc.perform(get("/api/v2/devices/{deviceId}/checks", device.getId())
+                        .param("from", checkedAt.minusSeconds(1).toString())
+                        .param("to", Instant.now().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].latencyStatus").value("YELLOW"))
+                .andExpect(jsonPath("$.items[0].latencyStatusDescription").isNotEmpty());
+    }
+
     private Device createDevice(String name) {
         return deviceRepository.saveAndFlush(new Device(
                 name,

@@ -140,6 +140,20 @@
                                type="number" min="100" max="599">
                     </div>
                 </div>
+                <fieldset>
+                    <legend>Limites de latência (ms)</legend>
+                    <p class="description">A cor representa apenas o tempo do protocolo configurado.</p>
+                    <div class="device-form-fields">
+                        <div><label for="latency-dark-green">Verde-escuro abaixo de</label>
+                            <input id="latency-dark-green" name="latencyDarkGreen" type="number" min="1" step="1" value="20" required></div>
+                        <div><label for="latency-green">Verde abaixo de</label>
+                            <input id="latency-green" name="latencyGreen" type="number" min="1" step="1" value="50" required></div>
+                        <div><label for="latency-yellow">Amarelo abaixo de</label>
+                            <input id="latency-yellow" name="latencyYellow" type="number" min="1" step="1" value="100" required></div>
+                        <div><label for="latency-orange">Laranja abaixo de</label>
+                            <input id="latency-orange" name="latencyOrange" type="number" min="1" step="1" value="200" required></div>
+                    </div>
+                </fieldset>
                 <p class="description">
                     ICMP não usa porta. O dispositivo ou a rede precisa permitir
                     respostas a ping. Dependendo do ambiente, a JVM pode usar

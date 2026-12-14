@@ -18,6 +18,7 @@ public record DeviceResponse(
         Integer expectedStatus,
         Integer intervalSeconds,
         Integer timeoutMs,
+        LatencyThresholds latencyThresholds,
         Integer consecutiveFailures,
         Instant createdAtUtc
 ) {
@@ -37,6 +38,7 @@ public record DeviceResponse(
                 device.getExpectedStatus(),
                 device.getIntervalSeconds(),
                 device.getTimeoutMs(),
+                device.getLatencyThresholds(),
                 device.getConsecutiveFailures(),
                 device.getCreatedAtUtc()
         );

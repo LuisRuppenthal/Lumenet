@@ -14,6 +14,7 @@ import {
     toDeviceRow
 } from "../../main/resources/static/js/devices.js";
 import { ApiError, login, logout } from "../../main/resources/static/js/api.js";
+import { renderDeviceGroups } from "../../main/resources/static/js/render.js";
 
 test("uses exactly the 24 hours ending at the request time", () => {
     const now = new Date("2026-12-06T14:00:00.000Z");
@@ -28,14 +29,16 @@ test("shows the most recent check and its latency", () => {
     const row = toDeviceRow(
         { name: "Roteador central", type: "ROUTER" },
         [
-            { result: "CONFIRMED_SUCCESS", connectivity: "SUCCESS", reasonDescription: "Identidade confirmada", latencyMs: 18 },
-            { result: "CONFIRMED_FAILURE", connectivity: "FAILURE", reasonDescription: "Falha", latencyMs: 40 }
+            { result: "CONFIRMED_SUCCESS", connectivity: "SUCCESS", reasonDescription: "Identidade confirmada", latencyStatus: "DARK_GREEN", latencyStatusDescription: "Identidade confirmada", latencyMs: 18 },
+            { result: "CONFIRMED_FAILURE", connectivity: "FAILURE", reasonDescription: "Falha", latencyStatus: "RED", latencyStatusDescription: "Falha", latencyMs: 40 }
         ]
     );
 
     assert.equal(row.name, "Roteador central");
     assert.equal(row.type, "Roteador");
     assert.equal(row.status, "Sucesso");
+    assert.equal(row.latencyStatus, "DARK_GREEN");
+    assert.equal(row.statusText, "Verde-escuro: Identidade confirmada");
     assert.equal(row.latency, "18 ms");
 });
 
@@ -46,10 +49,13 @@ test("does not display indeterminate or legacy connectivity as a success", () =>
             result: "INDETERMINATE",
             connectivity: "SUCCESS",
             reasonDescription: "Evidência atual de identidade indisponível",
+            latencyStatus: "GRAY",
+            latencyStatusDescription: "Evidência atual de identidade indisponível",
             latencyMs: 18
         }]
     );
     assert.equal(row.status, "Indeterminado: Evidência atual de identidade indisponível");
+    assert.equal(row.statusText, "Cinza: Evidência atual de identidade indisponível");
     assert.throws(
         () => toDeviceRow(
             { name: "Servidor", type: "SERVER" },
@@ -65,7 +71,45 @@ test("labels devices without recent checks", () => {
     );
 
     assert.equal(row.status, "sem verificações recentes");
+    assert.equal(row.latencyStatus, "GRAY");
     assert.equal(row.latency, "—");
+});
+
+test("renders the status dot with accessible text and the result separately", () => {
+    class Element {
+        constructor() { this.children = []; this.attributes = {}; }
+        append(...children) { this.children.push(...children); }
+        replaceChildren() { this.children = []; }
+        setAttribute(name, value) { this.attributes[name] = value; }
+    }
+    const previousDocument = globalThis.document;
+    globalThis.document = { createElement: () => new Element() };
+    try {
+        const container = new Element();
+        const row = toDeviceRow({ name: "Servidor", type: "SERVER" }, []);
+        renderDeviceGroups(container, new Element(), [{ cidr: "Rede", devices: [row] }], false);
+        const table = container.children[0].children[1].children[0];
+        const cells = table.children[1].children[0].children;
+        assert.equal(cells[4].children[0].className, "latency-dot latency-dot-GRAY");
+        assert.equal(cells[4].children[0].attributes["aria-hidden"], "true");
+        assert.equal(cells[4].children[1].textContent, "Cinza: sem verificações recentes");
+        assert.equal(cells[5].textContent, "sem verificações recentes");
+        assert.equal(cells[6].textContent, "—");
+    } finally {
+        globalThis.document = previousDocument;
+    }
+});
+
+test("includes configured thresholds in the device payload", () => {
+    const values = new Map([
+        ["name", "Servidor"], ["host", "192.0.2.1"], ["type", "SERVER"],
+        ["checkType", "TCP"], ["port", "443"], ["intervalSeconds", "60"],
+        ["timeoutMs", "1000"], ["latencyDarkGreen", "10"], ["latencyGreen", "30"],
+        ["latencyYellow", "60"], ["latencyOrange", "120"]
+    ]);
+    assert.deepEqual(toDeviceCreatePayload(values).latencyThresholds, {
+        darkGreen: 10, green: 30, yellow: 60, orange: 120
+    });
 });
 
 test("does not present a latency when policy prevented the check", () => {
@@ -75,6 +119,8 @@ test("does not present a latency when policy prevented the check", () => {
             result: "INDETERMINATE",
             connectivity: "NOT_CHECKED",
             reasonDescription: "O alvo não pôde ser verificado",
+            latencyStatus: "GRAY",
+            latencyStatusDescription: "O alvo não pôde ser verificado",
             latencyMs: 0
         }]
     );
