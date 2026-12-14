@@ -22,7 +22,7 @@ class T46DhcpReservationTest {
                 ? readme.substring(sectionStart)
                 : readme.substring(sectionStart, sectionEnd);
 
-        assertTrue(section.contains("selecione pelo nome cadastrado no Lumenet"));
+        assertTrue(section.contains("Selecione pelo nome cadastrado no Lumenet"));
         assertTrue(section.contains("Confirme o MAC"));
         assertTrue(section.contains("concessões DHCP existentes"));
         assertTrue(section.contains("reservas atuais"));

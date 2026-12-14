@@ -228,6 +228,10 @@ public class Device {
         consecutiveFailures = success ? 0 : Math.incrementExact(consecutiveFailures);
     }
 
+    public void resetConsecutiveFailures() {
+        consecutiveFailures = 0;
+    }
+
     public Instant getCreatedAtUtc() {
         return createdAtUtc;
     }

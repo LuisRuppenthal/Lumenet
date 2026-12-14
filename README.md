@@ -270,7 +270,7 @@ Depois do bootstrap:
 | Descoberta | `POST /api/devices/discovery` | `ADMIN` |
 | Dispositivo | `GET, PUT, DELETE /api/devices/{id}` | `GET`: ambos; escrita: `ADMIN` |
 | Histórico | `GET /api/devices/{deviceId}/checks?from=&to=` | Ambos |
-| Incidentes | `GET /api/incidents?status=OPEN|CLOSED` | Ambos |
+| Incidentes | `GET /api/incidents?status=OPEN\|CLOSED` | Ambos |
 | Logs do incidente | `GET /api/incidents/{id}/logs?window=5` | Ambos |
 | Ingestão de logs | `POST /api/logs` | `ADMIN` |
 | Consulta de logs | `GET /api/logs` | Ambos |
@@ -303,7 +303,7 @@ Datas e horários são enviados como instantes ISO-8601 em UTC, por exemplo
 - `timeoutMs`: entre 100 e 10000.
 - `port`: entre 1 e 65535 para TCP/HTTP; `null` para ICMP.
 - `httpPath`: obrigatório para HTTP e deve começar com `/`.
-- `expectedStatus`: opcional para HTTP e deve estar entre 100 e 599.
+- `expectedStatus`: obrigatório para HTTP e deve estar entre 100 e 599.
 - `macAddresses`: opcional; aceita também o formato `AA-BB-CC-DD-EE-FF`.
 - `macAddress` permanece aceito como campo legado pela API.
 
@@ -335,7 +335,7 @@ criar o dispositivo. O endereço é validado novamente nessa operação.
 O nome do dispositivo no Lumenet é apenas um rótulo e não acompanha mudanças de
 IP; a reserva DHCP é associada ao MAC. Para solicitar ou criar uma reserva sem presumir um modelo de roteador:
 
-1. Para começar: selecione pelo nome cadastrado no Lumenet o dispositivo que
+1. Selecione pelo nome cadastrado no Lumenet o dispositivo que
    será ajustado.
 2. Confirme o MAC na lista de clientes DHCP ou no próprio dispositivo.
 3. Confira as concessões DHCP existentes, as reservas atuais e possíveis
@@ -345,7 +345,7 @@ IP; a reserva DHCP é associada ao MAC. Para solicitar ou criar uma reserva sem 
 Se você não administra o roteador, encaminhe ao responsável da rede os dados:
 o rótulo do dispositivo, o endereço cadastrado, o MAC confirmado, o IP pretendido e o CIDR autorizado. Não inclua nem compartilhe credenciais. O Lumenet não integra com roteadores, não consulta concessões DHCP e não altera reservas ou concessões.
 
-Depois da reserva: Renove a concessão DHCP no próprio dispositivo. Confirme nas
+Depois da reserva, renove a concessão DHCP no próprio dispositivo. Confirme nas
 informações de rede qual IP ele recebeu. Reiniciar toda a rede não é
 necessário como procedimento padrão. Atualize o `Host` pela edição ou por
 `PUT /api/devices/{id}` com um token `ADMIN` e o corpo completo do cadastro; se
@@ -355,7 +355,8 @@ valida o endereço pela política de CIDRs autorizados.
 Como alternativa à reserva, use um DNS local atualizado pelo roteador e
 confirme a resolução com `Resolve-DnsName -Name <nome>`. Confira todos os
 endereços retornados. A política do Lumenet também valida a resolução. A
-A alteração do `Host` não inicia uma verificação; aguarde a próxima verificação agendada e confirme que o resultado indica sucesso.
+alteração do `Host` não inicia uma verificação; aguarde a próxima verificação agendada
+e confirme que o resultado indica sucesso.
 
 ### Recuperação de endereço por MAC
 

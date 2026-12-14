@@ -37,6 +37,37 @@ public class CheckHistoryService {
             int page,
             int size
     ) {
+        Page<CheckResult> results = findResults(deviceId, from, to, page, size);
+        return new PagedCheckResultResponse(
+                results.getContent().stream().map(CheckResultResponse::from).toList(),
+                results.getTotalElements(),
+                results.hasNext() ? results.getNumber() + 1 : null
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public PagedCheckResultV2Response listV2(
+            @NonNull UUID deviceId,
+            Instant from,
+            Instant to,
+            int page,
+            int size
+    ) {
+        Page<CheckResult> results = findResults(deviceId, from, to, page, size);
+        return new PagedCheckResultV2Response(
+                results.getContent().stream().map(CheckResultV2Response::from).toList(),
+                results.getTotalElements(),
+                results.hasNext() ? results.getNumber() + 1 : null
+        );
+    }
+
+    private Page<CheckResult> findResults(
+            UUID deviceId,
+            Instant from,
+            Instant to,
+            int page,
+            int size
+    ) {
         if (from == null || to == null || from.isAfter(to)) {
             throw new QueryValidationException(
                     "O período deve informar início e fim, com início anterior ou igual ao fim"
@@ -47,8 +78,7 @@ public class CheckHistoryService {
             throw new DeviceNotFoundException(deviceId);
         }
 
-        Page<CheckResult> results = checkResultRepository
-                .findByDevice_IdAndCheckedAtUtcBetween(
+        return checkResultRepository.findByDevice_IdAndCheckedAtUtcBetween(
                         deviceId,
                         from,
                         to,
@@ -61,11 +91,6 @@ public class CheckHistoryService {
                                 )
                         )
                 );
-        return new PagedCheckResultResponse(
-                results.getContent().stream().map(CheckResultResponse::from).toList(),
-                results.getTotalElements(),
-                results.hasNext() ? results.getNumber() + 1 : null
-        );
     }
 
     private void validatePagination(int page, int size) {

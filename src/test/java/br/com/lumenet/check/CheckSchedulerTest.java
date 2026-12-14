@@ -17,13 +17,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import br.com.lumenet.device.CheckType;
 import br.com.lumenet.device.Device;
-import br.com.lumenet.device.DeviceDiscoveryService;
-import br.com.lumenet.device.DeviceMacRecoveryResult;
 import br.com.lumenet.device.DeviceRepository;
 import br.com.lumenet.device.DeviceType;
 import br.com.lumenet.incident.IncidentService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -43,8 +43,8 @@ class CheckSchedulerTest {
     private final CheckResultRepository checkResultRepository =
             mock(CheckResultRepository.class);
     private final IncidentService incidentService = mock(IncidentService.class);
-    private final DeviceDiscoveryService deviceDiscoveryService =
-            mock(DeviceDiscoveryService.class);
+    private final CheckRecordingService recordingService =
+            new CheckRecordingService(checkResultRepository, incidentService);
     private final List<CheckScheduler> schedulers = new java.util.ArrayList<>();
 
     @AfterEach
@@ -121,8 +121,7 @@ class CheckSchedulerTest {
                 tcpChecker,
                 httpChecker,
                 icmpChecker,
-                checkResultRepository,
-                incidentService,
+                recordingService,
                 clock,
                 schedulerExecutor
         );
@@ -190,8 +189,7 @@ class CheckSchedulerTest {
                 tcpChecker,
                 httpChecker,
                 icmpChecker,
-                checkResultRepository,
-                incidentService,
+                recordingService,
                 clock,
                 executor
         );
@@ -207,10 +205,13 @@ class CheckSchedulerTest {
         assertEquals(device.getId(), result.getDeviceId());
         assertEquals(Instant.parse("2026-01-01T00:00:00Z"), result.getCheckedAtUtc());
         assertTrue(result.isSuccess());
+        assertEquals(Connectivity.SUCCESS, result.getConnectivity());
+        assertEquals(CheckOutcome.INDETERMINATE, result.getOutcome());
+        assertEquals(CheckReason.NO_REGISTERED_MAC, result.getOutcomeReason());
         assertEquals(37, result.getLatencyMs());
         assertNull(result.getErrorMessage());
-        org.mockito.Mockito.verify(incidentService)
-                .processCheckOutcome(Objects.requireNonNull(device.getId()), true);
+        org.mockito.Mockito.verify(incidentService, org.mockito.Mockito.timeout(1000))
+                .processCheckOutcome(Objects.requireNonNull(device.getId()), CheckOutcome.INDETERMINATE);
     }
 
     @SuppressWarnings("null")
@@ -233,8 +234,7 @@ class CheckSchedulerTest {
                 tcpChecker,
                 httpChecker,
                 icmpChecker,
-                checkResultRepository,
-                incidentService,
+                recordingService,
                 Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
                 executor
         );
@@ -248,15 +248,19 @@ class CheckSchedulerTest {
         org.mockito.Mockito.verify(checkResultRepository).save(captor.capture());
         CheckResult result = captor.getValue();
         assertFalse(result.isSuccess());
+        assertEquals(Connectivity.FAILURE, result.getConnectivity());
+        assertEquals(CheckOutcome.INDETERMINATE, result.getOutcome());
         assertEquals(125, result.getLatencyMs());
         assertEquals("Tempo limite excedido", result.getErrorMessage());
-        org.mockito.Mockito.verify(incidentService)
-                .processCheckOutcome(Objects.requireNonNull(device.getId()), false);
+        org.mockito.Mockito.verify(incidentService, org.mockito.Mockito.timeout(1000))
+                .processCheckOutcome(Objects.requireNonNull(device.getId()), CheckOutcome.INDETERMINATE);
     }
 
     @SuppressWarnings("null")
-    @Test
-    void updatesHostAndRetriesAfterFindingOneRegisteredMac() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void doesNotChangeHostOrConfirmIdentityWithoutCurrentEvidence(boolean success)
+            throws Exception {
         Device device = Device.withMacAddresses(
                 "wireless device",
                 "192.0.2.1",
@@ -273,13 +277,9 @@ class CheckSchedulerTest {
         when(repository.findAll()).thenReturn(List.of(device));
         when(repository.findById(Objects.requireNonNull(device.getId())))
                 .thenReturn(Optional.of(device));
-        when(tcpChecker.check(device)).thenAnswer(invocation ->
-                device.getHost().equals("192.0.2.1")
-                        ? TcpCheckOutcome.failed(125, "Tempo limite excedido")
-                        : TcpCheckOutcome.successful(18)
-        );
-        when(deviceDiscoveryService.recoverHost(device.getMacAddresses()))
-                .thenReturn(new DeviceMacRecoveryResult("192.0.2.2", null));
+        when(tcpChecker.check(device)).thenReturn(success
+                ? TcpCheckOutcome.successful(18)
+                : TcpCheckOutcome.failed(125, "Tempo limite excedido"));
         CountDownLatch saved = new CountDownLatch(1);
         org.mockito.Mockito.doAnswer(invocation -> {
             saved.countDown();
@@ -291,126 +291,7 @@ class CheckSchedulerTest {
                 tcpChecker,
                 httpChecker,
                 icmpChecker,
-                checkResultRepository,
-                incidentService,
-                deviceDiscoveryService,
-                Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
-                executor
-        );
-        schedulers.add(scheduler);
-
-        scheduler.runScheduledChecks();
-
-        assertTrue(saved.await(1, TimeUnit.SECONDS));
-        assertEquals("192.0.2.2", device.getHost());
-        org.mockito.Mockito.verify(repository).saveAndFlush(device);
-        org.mockito.Mockito.verify(tcpChecker, org.mockito.Mockito.times(2)).check(device);
-        org.mockito.Mockito.verify(incidentService)
-                .processCheckOutcome(Objects.requireNonNull(device.getId()), true);
-    }
-
-    @SuppressWarnings("null")
-    @Test
-    void updatesHostWhenSuccessfulIpRespondsWithAnUnregisteredMac() throws Exception {
-        Device device = Device.withMacAddresses(
-                "wireless device",
-                "192.0.2.1",
-                List.of("AA:BB:CC:DD:EE:01"),
-                DeviceType.COMPUTER,
-                CheckType.TCP,
-                443,
-                null,
-                null,
-                10,
-                1000
-        );
-        setId(device);
-        when(repository.findAll()).thenReturn(List.of(device));
-        when(repository.findById(Objects.requireNonNull(device.getId())))
-                .thenReturn(Optional.of(device));
-        when(tcpChecker.check(device)).thenAnswer(invocation ->
-                device.getHost().equals("192.0.2.1")
-                        ? TcpCheckOutcome.successful(98)
-                        : TcpCheckOutcome.successful(20)
-        );
-        when(deviceDiscoveryService.isHostMacMismatch(
-                device.getHost(),
-                device.getMacAddresses()
-        )).thenReturn(true);
-        when(deviceDiscoveryService.recoverHost(device.getMacAddresses()))
-                .thenReturn(new DeviceMacRecoveryResult("192.0.2.2", null));
-        CountDownLatch saved = new CountDownLatch(1);
-        org.mockito.Mockito.doAnswer(invocation -> {
-            saved.countDown();
-            return invocation.getArgument(0);
-        }).when(checkResultRepository).save(org.mockito.Mockito.any(CheckResult.class));
-
-        CheckScheduler scheduler = new CheckScheduler(
-                repository,
-                tcpChecker,
-                httpChecker,
-                icmpChecker,
-                checkResultRepository,
-                incidentService,
-                deviceDiscoveryService,
-                Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
-                executor
-        );
-        schedulers.add(scheduler);
-
-        scheduler.runScheduledChecks();
-
-        assertTrue(saved.await(1, TimeUnit.SECONDS));
-        assertEquals("192.0.2.2", device.getHost());
-        org.mockito.Mockito.verify(repository).saveAndFlush(device);
-        org.mockito.Mockito.verify(tcpChecker, org.mockito.Mockito.times(2)).check(device);
-        org.mockito.Mockito.verify(incidentService)
-                .processCheckOutcome(Objects.requireNonNull(device.getId()), true);
-    }
-
-    @SuppressWarnings("null")
-    @Test
-    void recordsFailureWhenSuccessfulIpHasDifferentMacAndCannotBeRecovered() throws Exception {
-        Device device = Device.withMacAddresses(
-                "wireless device",
-                "192.0.2.1",
-                List.of("AA:BB:CC:DD:EE:01"),
-                DeviceType.COMPUTER,
-                CheckType.TCP,
-                443,
-                null,
-                null,
-                10,
-                1000
-        );
-        setId(device);
-        when(repository.findAll()).thenReturn(List.of(device));
-        when(repository.findById(Objects.requireNonNull(device.getId())))
-                .thenReturn(Optional.of(device));
-        when(tcpChecker.check(device)).thenReturn(TcpCheckOutcome.successful(98));
-        when(deviceDiscoveryService.isHostMacMismatch(
-                device.getHost(),
-                device.getMacAddresses()
-        )).thenReturn(true);
-        when(deviceDiscoveryService.recoverHost(device.getMacAddresses()))
-                .thenReturn(new DeviceMacRecoveryResult(
-                        null,
-                        "Nenhum dispositivo com os MACs cadastrados foi encontrado"
-                ));
-        CountDownLatch saved = new CountDownLatch(1);
-        org.mockito.Mockito.doAnswer(invocation -> {
-            saved.countDown();
-            return invocation.getArgument(0);
-        }).when(checkResultRepository).save(org.mockito.Mockito.any(CheckResult.class));
-
-        CheckScheduler scheduler = new CheckScheduler(
-                repository,
-                tcpChecker,
-                httpChecker,
-                icmpChecker,
-                checkResultRepository,
-                incidentService,
-                deviceDiscoveryService,
+                recordingService,
                 Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
                 executor
         );
@@ -422,15 +303,14 @@ class CheckSchedulerTest {
         org.mockito.ArgumentCaptor<CheckResult> captor =
                 org.mockito.ArgumentCaptor.forClass(CheckResult.class);
         org.mockito.Mockito.verify(checkResultRepository).save(captor.capture());
-        assertFalse(captor.getValue().isSuccess());
-        assertTrue(captor.getValue().getErrorMessage().contains(
-                "O IP atual responde com um MAC diferente"
-        ));
+        assertEquals(CheckOutcome.INDETERMINATE, captor.getValue().getOutcome());
+        assertEquals(CheckReason.EVIDENCE_UNAVAILABLE, captor.getValue().getOutcomeReason());
         assertEquals("192.0.2.1", device.getHost());
         org.mockito.Mockito.verify(repository, org.mockito.Mockito.never())
                 .saveAndFlush(device);
-        org.mockito.Mockito.verify(incidentService)
-                .processCheckOutcome(Objects.requireNonNull(device.getId()), false);
+        org.mockito.Mockito.verify(tcpChecker).check(device);
+        org.mockito.Mockito.verify(incidentService, org.mockito.Mockito.timeout(1000))
+                .processCheckOutcome(Objects.requireNonNull(device.getId()), CheckOutcome.INDETERMINATE);
     }
 
     private CheckScheduler schedulerAt(Instant instant) {
@@ -439,8 +319,7 @@ class CheckSchedulerTest {
                 tcpChecker,
                 httpChecker,
                 icmpChecker,
-                checkResultRepository,
-                incidentService,
+                recordingService,
                 Clock.fixed(instant, ZoneOffset.UTC),
                 executor
         );

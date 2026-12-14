@@ -86,6 +86,9 @@ class WebInterfaceIntegrationTest {
                         "availability-groups"
                 )))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "Disponibilidade legada por dispositivo"
+                )))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
                         "incident-denials-groups"
                 )));
 

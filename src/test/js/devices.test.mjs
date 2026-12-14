@@ -28,19 +28,36 @@ test("shows the most recent check and its latency", () => {
     const row = toDeviceRow(
         { name: "Roteador central", type: "ROUTER" },
         [
-            { success: true, latencyMs: 18 },
-            { success: false, latencyMs: 40 }
+            { result: "CONFIRMED_SUCCESS", connectivity: "SUCCESS", reasonDescription: "Identidade confirmada", latencyMs: 18 },
+            { result: "CONFIRMED_FAILURE", connectivity: "FAILURE", reasonDescription: "Falha", latencyMs: 40 }
         ]
     );
 
-    assert.deepEqual(row, {
-        name: "Roteador central",
-        type: "ROUTER",
-        status: "Sucesso",
-        latency: "18 ms"
-    });
+    assert.equal(row.name, "Roteador central");
+    assert.equal(row.type, "Roteador");
+    assert.equal(row.status, "Sucesso");
+    assert.equal(row.latency, "18 ms");
 });
 
+test("does not display indeterminate or legacy connectivity as a success", () => {
+    const row = toDeviceRow(
+        { name: "Servidor", type: "SERVER" },
+        [{
+            result: "INDETERMINATE",
+            connectivity: "SUCCESS",
+            reasonDescription: "Evidência atual de identidade indisponível",
+            latencyMs: 18
+        }]
+    );
+    assert.equal(row.status, "Indeterminado: Evidência atual de identidade indisponível");
+    assert.throws(
+        () => toDeviceRow(
+            { name: "Servidor", type: "SERVER" },
+            [{ success: true, latencyMs: 18 }]
+        ),
+        /verificação inválida/
+    );
+});
 test("labels devices without recent checks", () => {
     const row = toDeviceRow(
         { name: "Servidor novo", type: "SERVER" },
@@ -48,6 +65,19 @@ test("labels devices without recent checks", () => {
     );
 
     assert.equal(row.status, "sem verificações recentes");
+    assert.equal(row.latency, "—");
+});
+
+test("does not present a latency when policy prevented the check", () => {
+    const row = toDeviceRow(
+        { name: "Servidor", type: "SERVER" },
+        [{
+            result: "INDETERMINATE",
+            connectivity: "NOT_CHECKED",
+            reasonDescription: "O alvo não pôde ser verificado",
+            latencyMs: 0
+        }]
+    );
     assert.equal(row.latency, "—");
 });
 

@@ -56,7 +56,7 @@ public class IcmpChecker implements Checker {
 
         AllowedTargetPolicy.TargetResolution target = allowedTargetPolicy.resolveTarget(host);
         if (!target.isAllowed()) {
-            return TcpCheckOutcome.failed(0, target.rejectionReason());
+            return TcpCheckOutcome.targetRejected(target.rejectionReason());
         }
 
         long startedAt = System.nanoTime();
@@ -64,7 +64,7 @@ public class IcmpChecker implements Checker {
         AllowedTargetPolicy.TargetResolution currentTarget =
                 allowedTargetPolicy.resolveTarget(address.getHostAddress());
         if (!currentTarget.isAllowed()) {
-            return TcpCheckOutcome.failed(0, currentTarget.rejectionReason());
+            return TcpCheckOutcome.targetRejected(currentTarget.rejectionReason());
         }
 
         try {

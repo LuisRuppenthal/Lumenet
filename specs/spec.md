@@ -1,13 +1,28 @@
 # Lumenet
 
 ## Problema
-Quando um equipamento de rede cai, quem opera a rede descobre a queda por um
-alerta, mas gasta tempo cruzando esse alerta com os logs de firewall e switches
-para entender o que aconteceu antes.
+Um técnico precisa identificar e diagnosticar problemas de rede em diferentes
+locais, inclusive sem acesso administrativo ao roteador. IPs podem mudar e
+ser reutilizados, fazendo uma verificação responder por outro equipamento.
+Dados, diagnósticos e intervenções também precisam ser organizados por cliente.
 
 ## Objetivo
-Permitir que uma pessoa cadastre dispositivos de rede, saiba quando eles ficam
-fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
+Evoluir o Lumenet de monitor de rede para plataforma de apoio ao diagnóstico e
+atendimento técnico, acessível pela web e futuramente por desktop e celular.
+O monitoramento deve distinguir conectividade de identidade, sem depender de
+acesso ao roteador nem afirmar que outro dispositivo é o alvo cadastrado.
+
+## Alcance e evolução
+Os requisitos RF e RN abaixo preservam a base existente; REQ-001 a REQ-046
+descrevem o comportamento futuro e prevalecem quando indicarem mudança
+explícita. Não significam funcionalidades já implementadas. A ordem e as
+dependências estão no plano e nas tarefas. Enquanto uma etapa não for entregue,
+não anunciar sua capacidade como disponível.
+
+Premissas: instalação existente preservada; primeiro um agente local Windows,
+sem exigir credenciais de roteador; web responsiva antes de aplicativos
+independentes; limites de latência configuráveis por dispositivo. A verificação
+de identidade por MAC é evidência local, não autenticação criptográfica.
 
 ## Usuários
 - Administrador: cadastra dispositivos, envia logs e altera o sistema
@@ -47,7 +62,7 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
 ## Requisitos funcionais
 - RF-01: o administrador cadastra um dispositivo informando nome, endereço,
   tipo (roteador, switch, servidor ou site) e como ele é verificado: protocolo
-  (TCP ou HTTP), porta, caminho e status esperado (quando HTTP), intervalo e
+  (TCP, HTTP ou ICMP), porta, caminho e status esperado (quando HTTP), intervalo e
   tempo limite; o endereço MAC é opcional
 - RF-02: o sistema permite consultar, alterar e desativar um dispositivo
 - RF-03: o sistema verifica um dispositivo por conexão TCP e registra se a
@@ -112,16 +127,15 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   painel com as três métricas; e administração de CIDRs, exclusiva de ADMIN
   - após o login, a interface abre a tela de dispositivos; o cadastro manual
     é a ação principal e a descoberta de RF-17 é uma ação secundária
-  - a interface acessa dados somente pela API; além das rotas existentes,
-    somente a descoberta definida em RF-17 e a gestão de CIDRs definida em
-    RF-18 podem adicionar rotas
+  - a interface acessa dados somente pela API; novas rotas previstas nesta
+    especificação devem respeitar autenticação, autorização e isolamento
   - ADMIN pode cadastrar, editar e desativar dispositivos pela tela de
     dispositivos; LEITOR só pode consultar, e a API aplica as permissões
   - a administração de CIDRs e a consulta de sua auditoria são exclusivas de
     ADMIN, com autorização aplicada também pela API
   - o cadastro pela interface envia os campos já definidos para
     `POST /api/devices`; para HTTP, caminho e status esperado são informados,
-    e para TCP esses campos não são solicitados
+    para TCP esses campos não são solicitados e para ICMP não se solicita porta
   - o cadastro manual é o fluxo principal; a descoberta é uma ação secundária
     e nunca é iniciada automaticamente ao abrir a tela ou após o login
   - a interface mostra erros de validação e de política de alvos devolvidos
@@ -199,10 +213,10 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   - o nome digitado no cadastro é apenas um rótulo; não identifica o aparelho
     nem permite acompanhar sozinho uma mudança de IP. A reserva é associada
     ao MAC de cada interface
-  - o Lumenet não configura roteadores, não consulta concessões DHCP, não
-    coleta credenciais de roteador; após a manutenção, a pessoa atualiza o
-    `Host` manualmente quando a recuperação por MAC descrita em RF-24 não puder
-    ser concluída
+  - o Lumenet não configura roteadores nem consulta concessões DHCP; após a
+    manutenção, a pessoa atualiza o `Host` manualmente quando a recuperação por
+    MAC não puder ser concluída. A eventual coleta de credenciais para backup
+    somente de leitura depende de REQ-027 e REQ-028
 - RF-20: a tela de dispositivos informa o endereço IP e o endereço MAC de
   cada dispositivo cadastrado
   - o campo `host` continua sendo o IP ou nome usado pela verificação e é
@@ -217,7 +231,8 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
     cadastro ou a verificação; a API mantém `macAddress` como campo legado e
     também expõe `macAddresses`
   - a descoberta não identifica automaticamente nome, modelo ou tipo; o MAC
-    pode ser resolvido a partir da tabela ARP local e é opcional na resposta
+    pode ser resolvido a partir da tabela ARP local e é opcional na resposta;
+    a identificação futura de fabricante segue REQ-024
 - RF-21: a tela de dispositivos organiza os registros em uma tabela recolhível
   por cada CIDR autorizado
   - cada CIDR autorizado possui uma tabela própria; a tabela começa aberta e
@@ -251,6 +266,9 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   associado localmente a um MAC diferente dos cadastrados, o sistema pode
   recuperar automaticamente o endereço atual do dispositivo usando os MACs
   cadastrados
+  - REQ-001 a REQ-018 substituem a interpretação binária desta regra quando
+    a evolução de identidade e agente for entregue; até lá esta é a limitação
+    da implementação existente
   - a busca considera somente o espaço IPv4 que está simultaneamente em um
     CIDR autorizado vigente e diretamente conectado ao Lumenet; redes roteadas,
     incluindo outras VLANs, não são varridas porque o MAC visível pode ser o do
@@ -277,6 +295,8 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
 
 ## Regras de negócio
 - RN-01: o nome do dispositivo é único em todo o sistema
+  - após a implantação do multicliente de REQ-019, a unicidade passa a ser
+    por local, sem perder dispositivos existentes
 - RN-02: o sistema só verifica endereços permitidos pela configuração; nunca
   verifica endereços de metadados de nuvem nem link-local, e só verifica
   loopback em ambiente de desenvolvimento
@@ -291,8 +311,11 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
     resolução contenha endereço não permitido
 - RN-03: um incidente abre após 3 falhas consecutivas de verificação (uma falha
   isolada não abre incidente)
+  - após REQ-004, resultados indeterminados não contam como falhas e interrompem
+    a sequência, sem fechar incidentes existentes
 - RN-04: um dispositivo tem no máximo um incidente aberto; o incidente fecha na
   primeira verificação bem-sucedida seguinte
+  - após REQ-004, somente sucesso com identidade confirmada fecha incidente
   - ao desativar um dispositivo, todo incidente aberto dele é fechado
 - RN-05: nenhuma verificação ultrapassa o tempo limite do dispositivo, que
   fica entre 100 ms e 10 s
@@ -396,6 +419,204 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   - esse campo não autoriza operações nem permite consultar a lista completa
     de CIDRs; GET/POST/DELETE de administração continuam exclusivos de ADMIN
 
+## Requisitos da evolução da plataforma
+
+### Identidade, monitoramento e status
+- REQ-001: armazenar separadamente resultado da verificação, latência,
+  identidade observada, motivo e instante da evidência. Uma resposta de rede
+  não prova que o dispositivo cadastrado respondeu.
+- REQ-002: para dispositivos com MAC cadastrado, confirmar identidade apenas
+  quando evidência local atual corresponder a um dos aliases; distinguir MAC
+  divergente de MAC indisponível. Um MAC é evidência não criptográfica e pode
+  ser falsificado.
+- REQ-003: dispositivo sem MAC, sem evidência atual, com agente indisponível ou
+  fora do alcance local tem identidade indeterminada, nunca confirmada por
+  inferência. A consulta continua disponível e explica o motivo.
+- REQ-004: registrar resultado final como sucesso confirmado, falha confirmada
+  de verificação ou indeterminado. Um sucesso só existe com identidade
+  confirmada. MAC divergente, falta de evidência ou bloqueio de política gera
+  indeterminado; não abrir nem fechar incidente com esse resultado. Uma falha
+  é confirmada apenas se houver evidência atual do MAC esperado e o protocolo
+  verificado falhar; uma busca concluída sem resposta não prova que o aparelho
+  esteja desligado.
+- REQ-005: manter histórico anterior sem atribuir confirmação de identidade
+  retroativamente. Identificar registros legados como identidade desconhecida e
+  manter seu resultado original consultável.
+- REQ-006: incluir na tabela uma coluna **Status** com bolinha, texto e motivo,
+  sem depender apenas de cor. Em sucesso confirmado, usar a latência da última
+  verificação: verde-escuro para menos de 20 ms, verde para 20 a menos de
+  50 ms, amarelo para 50 a menos de 100 ms, laranja para 100 a menos de
+  200 ms e vermelho para 200 ms ou mais. Falha confirmada também é vermelha;
+  sem verificação recente, identidade indeterminada ou dados legados sem
+  confirmação, usar cinza. Manter a coluna de resultado e a latência em ms.
+- REQ-007: ADMIN pode configurar por dispositivo os quatro limites inteiros em
+  ms, estritamente crescentes e maiores que zero; valores padrão são 20, 50,
+  100 e 200. Valores inválidos são recusados sem alterar os anteriores. A cor
+  expressa somente o tempo do protocolo configurado, não qualidade geral.
+- REQ-008: considerar recente a última verificação das últimas 24 horas;
+  sem resultado recente mostrar cinza e "sem verificações recentes". Valores
+  desconhecidos, cancelados ou antigos não recebem classificação de latência.
+- REQ-009: nova métrica de disponibilidade confirmada divide sucessos
+  confirmados pela soma de sucessos e falhas confirmados; indeterminados e
+  dados legados sem identidade são excluídos e informados separadamente. Se
+  não houver resultados elegíveis, exibir "sem dados". Preservar a métrica
+  histórica RF-13b identificada como legada durante a transição.
+
+### Agente local e troca de IP
+- REQ-010: oferecer agente local para Windows, instalado e vinculado
+  explicitamente por ADMIN a um local; o servidor mantém histórico e API, e
+  web, desktop e celular consultam a mesma fonte. Não exigir acesso ou
+  credenciais de administrador do roteador.
+- REQ-011: o agente informa seu estado, última comunicação, interfaces locais
+  elegíveis e limitações; se estiver desligado ou desconectado, a interface
+  informa o motivo e não apresenta confirmação baseada em evidência expirada.
+- REQ-012: usar evidência atual obtida na rede IPv4 diretamente conectada ao
+  agente, somente dentro dos CIDRs vigentes autorizados para o local. Não
+  pressupor que tabelas ARP do contêiner Docker no Windows exponham MACs da
+  rede física, nem usar MAC de gateway como identidade de destino remoto.
+  Evidência atual deve estar vinculada ao IP, interface e agente da verificação
+  e ter no máximo 30 segundos na avaliação; entradas de cache sem instante
+  comprovável não são evidência atual.
+- REQ-013: após falha, divergência de MAC, identidade indeterminada ou endereço
+  desatualizado, buscar os aliases apenas no escopo autorizado e diretamente
+  conectado; limitar cada busca à soma de 256 endereços, 5 segundos, 32
+  sondagens simultâneas e 250 ms por sonda. Coordenar buscas por local com no
+  máximo uma busca ativa e uma inicialização por minuto; verificações podem
+  compartilhar o resultado atual. Se for impossível concluir a busca,
+  informar que a identificação é indeterminada.
+- REQ-014: atualizar Host automaticamente apenas após evidência atual e única,
+  conclusão da busca, política ainda autorizada e ausência de edição
+  concorrente. Registrar endereço anterior, novo, momento, agente e motivo em
+  auditoria; repetir a verificação no novo endereço.
+- REQ-015: se não houver correspondência única, houver aliases duplicados ou
+  múltiplas interfaces encontradas, tempo esgotado, política revogada ou agente
+  indisponível, manter Host e informar motivo; nunca substituir endereço com
+  resultado parcial ou ambíguo. Busca concluída exige resposta final de todas
+  as sondas previstas dentro do prazo, sem erro ou cancelamento global.
+- REQ-016: detectar mudança de rede sem autorizar automaticamente a nova faixa.
+  ADMIN visualiza CIDR proposto e aprova sua inclusão pela política auditada;
+  até então não ocorre sondagem dessa faixa.
+- REQ-017: agente autentica o servidor e é autenticado por credencial própria
+  vinculada a um único local, revogável e renovável; proteger transporte,
+  limitar operações e não compartilhar token de usuário nem credenciais em
+  logs. Comandos e resultados devem carregar local e validade, e ser recusados
+  se expirados, repetidos ou fora da política vigente.
+- REQ-018: informar que descoberta por MAC pode falhar por isolamento Wi-Fi,
+  VLAN, equipamentos que não respondem, rede roteada ou limitações de
+  permissões. Permitir correção manual e DNS local autorizado; não prometer
+  descoberta universal, nem alterar DHCP.
+
+### Multicliente e acesso
+- REQ-019: organizar dados por cliente e por local dentro do cliente;
+  dispositivos, CIDRs, agentes, verificações, incidentes, logs, alertas,
+  diagnósticos e relatórios pertencem ao local correspondente. Um usuário
+  autorizado escolhe o contexto antes de consultar ou operar.
+- REQ-020: conceder acesso por cliente e local com papéis ADMIN e LEITOR.
+  Toda consulta, escrita, execução, exportação e busca de identificador deve
+  verificar a associação no servidor; LEITOR não executa ferramentas nem
+  altera dados. Negar acesso cruzado mesmo quando o identificador é conhecido.
+- REQ-021: migrar dados existentes e política para um cliente e local padrão
+  únicos, vinculando usuários existentes sem perda de histórico nem ampliação
+  de acesso. Não permitir mistura de dados ou colisão de nomes na migração.
+- REQ-022: manter política de alvos independente por local, negando por padrão;
+  aprovação, remoção, auditoria, bloqueios, limite de 256 endereços por CIDR
+  e revalidação existentes continuam obrigatórios para agente e servidor.
+  Instalação anterior conserva as autorizações já existentes no local padrão.
+
+### Funcionalidades de diagnóstico e atendimento
+- REQ-023: permitir a ADMIN configurar alertas de incidente e de latência por
+  local e dispositivo, com destinatário, limite, janela e regras de
+  recuperação; evitar repetição durante o mesmo estado e registrar envio,
+  falha e tentativa. Resultados indeterminados não são anunciados como queda.
+  Oferecer e-mail e Telegram por integrações configuradas; avaliar WhatsApp
+  oficial separadamente quanto a custos, consentimento e disponibilidade.
+- REQ-024: descoberta exibe fabricante provável a partir de uma base OUI
+  versionada e sua data, sem enviar MACs a terceiros automaticamente; MAC
+  desconhecido ou aleatório aparece como "fabricante desconhecido". Fabricante
+  não comprova tipo, modelo nem identidade e candidato continua exigindo
+  confirmação de cadastro.
+- REQ-025: Painel permite selecionar local, dispositivo e período e visualizar
+  série temporal de latência e disponibilidade confirmada com pontos sem
+  dados identificados; continuar oferecendo as métricas e histórico existentes.
+- REQ-026: mapa permite organizar dispositivos e conexões por local, com
+  edição manual por ADMIN; indica origem e data de cada vínculo. Inferências
+  automáticas, se futuras, devem aparecer como não confirmadas até aprovação;
+  não presumir topologia a partir de simples resposta a ping.
+- REQ-027: mediante autorização explícita e credenciais fornecidas para cada
+  equipamento compatível, obter cópias somente de leitura de configuração,
+  versioná-las e comparar versões; registrar falhas e suportabilidade.
+  Nunca alterar configurações nem prometer suporte universal.
+- REQ-028: proteger credenciais e cópias de configuração em repouso e em
+  trânsito, restringir consulta e exportação por local e papel, mascarar
+  segredos na visualização e nos relatórios, registrar acesso e definir
+  retenção e exclusão antes da entrega. Não armazenar credenciais em logs.
+- REQ-029: coletar, quando disponível e autorizado, tráfego por interface,
+  CPU e memória via SNMP; apresentar unidade, instante, origem e ausência de
+  suporte. Usar contadores e intervalo para calcular taxas, tratando
+  reinicialização e estouro de contador sem gerar picos falsos; preferir
+  SNMPv3 autenticado e protegido.
+- REQ-030: oferecer Wake-on-LAN e scanner de portas apenas por ação explícita
+  de ADMIN no local autorizado, com destino, portas, limites, duração e
+  confirmação apresentados antes da execução; auditar e exibir resultados
+  parciais e falhas. Não realizar varredura recorrente nem operação fora do
+  escopo autorizado. Broadcast necessário ao Wake-on-LAN deve ser limitado
+  à rede local autorizada e tratado como exceção explícita e auditada.
+- REQ-031: oferecer calculadora local de sub-rede sem sondagem e consulta
+  WHOIS/IP sob demanda. Antes de enviar um endereço a serviço externo,
+  informar o destino e exigir confirmação; não enviar IP privado ou MAC
+  automaticamente, nem contornar a política de alvos para sondagens.
+- REQ-032: criar ordem de serviço por cliente e local com técnico, datas,
+  observações, procedimentos e evidências antes/depois; permitir gerar PDF com
+  contexto, períodos e dados selecionados. Respeitar permissões e não incluir
+  segredos; distinguir evidência medida de observação manual.
+
+### Canais, qualidade e segurança
+- REQ-033: fornecer web responsiva para desktop e celular, com modo campo
+  enxuto para selecionar local, consultar status, registrar atendimento e
+  consultar ferramentas permitidas. Sem conectividade, informar limitação e
+  não afirmar que dados antigos são atuais.
+- REQ-034: planejar aplicativos desktop e mobile como clientes da API;
+  não exigir que o celular descubra MACs nem que permaneça aberto para
+  monitorar. Aplicativos instaláveis e notificações nativas são etapas
+  posteriores, sujeitos a avaliação de viabilidade.
+- REQ-035: para qualquer novo recurso, manter segurança no servidor: acesso
+  mínimo, segregação por local, auditoria de operações sensíveis, tratamento
+  seguro de dados e segredos e confirmação explícita de ações potencialmente
+  invasivas; não expor a API diretamente à internet por padrão.
+- REQ-036: documentar instalação, permissões e atualização do agente, requisito
+  de computador ligado, limites de rede e procedimentos para estado
+  indeterminado; não sugerir acesso administrativo ao roteador como requisito.
+- REQ-037: limites e comportamento dos testes de identidade, disponibilidade,
+  privacidade, recuperação, visualização e isolamento devem ser verificáveis
+  com dados sintéticos; preservação de dados existentes exige teste de migração.
+
+### Jornadas e critérios de aceite da evolução
+- REQ-038: dado IP reutilizado pela TV e MAC da câmera cadastrado, ao verificar
+  a câmera, nunca indicar sucesso confirmado com a identidade da TV. Se a
+  câmera for encontrada de forma única e autorizada, atualizar seu IP, auditar
+  e verificar novamente.
+- REQ-039: dado que o agente não enxerga o MAC ou a rede autorizada, ao
+  consultar a câmera, mostrar cinza e o motivo; não atualizar seu IP nem abrir
+  ou fechar incidente por identidade indeterminada.
+- REQ-040: para latências 19, 20, 49, 50, 99, 100, 199 e 200 ms em sucessos
+  confirmados, mostrar respectivamente verde-escuro, verde, verde, amarelo,
+  amarelo, laranja, laranja e vermelho; falha confirmada é vermelha.
+- REQ-041: após troca para uma faixa não autorizada, nenhuma sondagem ocorre
+  até ADMIN confirmar a faixa; depois da aprovação, uma descoberta válida
+  poderá recuperar o IP. Cancelamento não altera política nem auditoria.
+- REQ-042: usuário de um local não consegue consultar ou alterar dispositivo,
+  incidente, relatório, credencial ou agente de outro local usando seu ID.
+- REQ-043: nos dados sintéticos de 8 verificações, com 3 sucessos confirmados,
+  1 falha confirmada, 2 indeterminados e 2 legados, a disponibilidade
+  confirmada é 75%; os 4 resultados excluídos são apresentados por categoria.
+- REQ-044: um atendimento sintético com uma medição antes e outra depois gera
+  PDF do local correto, com períodos, observações e sem credenciais.
+- REQ-045: uma descoberta interrompida ou com dois IPs correspondentes não
+  altera Host nem gera sucesso confirmado, mesmo que um candidato corresponda.
+- REQ-046: ao reiniciar servidor ou agente, histórico e auditoria persistem;
+  evidência antiga não é convertida em confirmação atual e a interface informa
+  indisponibilidade até receber nova evidência válida.
+
 ## Casos de borda
 - Nome de dispositivo já em uso: recusar o cadastro e explicar o motivo
 - Porta fora de 1 a 65535, intervalo abaixo de 10 s ou endereço vazio: recusar
@@ -475,18 +696,19 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   quebrar a página
 
 ## Fora de escopo
+- Até a entrega das etapas descritas em REQ-001 a REQ-046, os recursos novos
+  são planejados, não funcionalidades existentes. Esta seção descreve limites
+  da base atual, não exclusões permanentes da evolução.
 - Logs em tempo real (streaming) e mais de um formato de log
-- Verificação por ICMP (ping) e SNMP
-- Notificações por e-mail ou aplicativos de mensagem
-- Mais de uma organização no mesmo sistema
-- Alteração e desativação de dispositivos e envio de logs pela interface web
+- SNMP, alertas e multicliente ainda não fazem parte da base atual
+- Envio de logs pela interface web
 - Administração de CIDRs por leitor ou por variável de ambiente após o
   bootstrap legado inicial
-- Descoberta recorrente ou iniciada automaticamente e cadastro automático dos
-  candidatos encontrados
-- Integração com roteadores ou servidores DHCP para criar reservas ou consultar
-  concessões; o Lumenet não solicita nem armazena credenciais de roteador. A
-  identificação por MAC e a atualização de `Host` ficam restritas a RF-24
+- Descoberta de candidatos recorrente ou iniciada automaticamente e cadastro
+  automático dos candidatos encontrados; a recuperação de dispositivos já
+  cadastrados é distinta e pode ser automática conforme RF-24 e REQ-013
+- Integração com DHCP para criar reservas ou consultar concessões; backup de
+  configuração futuro é somente leitura e depende de REQ-027 e REQ-028
 - Atualização automática dos dados da interface; a pessoa atualiza
   manualmente
 - Cadastro de usuários pela API; os usuários iniciais vêm de configuração
@@ -547,6 +769,4 @@ fora do ar e veja, junto de cada queda, os logs que apareceram ao redor dela.
   executa
 - Com o token expirado, a próxima ação da interface volta ao login
 - O token não aparece no armazenamento do navegador, nos cookies nem na URL
-- A interface só faz chamadas de escrita para `POST /api/devices`, para a
-  rota protegida de descoberta e para as rotas de gestão de CIDRs definidas
-  em RF-18; todas exigem ADMIN e a API autoriza cada operação
+- Toda escrita, inclusive rotas futuras, exige autorização aplicada pela API.

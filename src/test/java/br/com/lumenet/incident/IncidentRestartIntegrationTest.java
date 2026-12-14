@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import br.com.lumenet.LumenetApplication;
 import br.com.lumenet.device.CheckType;
+import br.com.lumenet.check.CheckOutcome;
 import br.com.lumenet.device.Device;
 import br.com.lumenet.device.DeviceRepository;
 import br.com.lumenet.device.DeviceType;
@@ -48,9 +49,9 @@ class IncidentRestartIntegrationTest {
             ));
             deviceId = Objects.requireNonNull(device.getId());
 
-            incidentService.processCheckOutcome(deviceId, false);
-            incidentService.processCheckOutcome(deviceId, false);
-            incidentService.processCheckOutcome(deviceId, false);
+            incidentService.processCheckOutcome(deviceId, CheckOutcome.CONFIRMED_FAILURE);
+            incidentService.processCheckOutcome(deviceId, CheckOutcome.CONFIRMED_FAILURE);
+            incidentService.processCheckOutcome(deviceId, CheckOutcome.CONFIRMED_FAILURE);
 
             assertEquals(3, deviceRepository.findById(deviceId)
                     .orElseThrow().getConsecutiveFailures());
@@ -74,7 +75,8 @@ class IncidentRestartIntegrationTest {
             assertEquals(3, restoredDevice.getConsecutiveFailures());
             assertEquals(IncidentStatus.OPEN, restoredIncident.getStatus());
 
-            context.getBean(IncidentService.class).processCheckOutcome(deviceId, false);
+            context.getBean(IncidentService.class)
+                    .processCheckOutcome(deviceId, CheckOutcome.CONFIRMED_FAILURE);
 
             assertEquals(4, deviceRepository.findById(deviceId)
                     .orElseThrow().getConsecutiveFailures());

@@ -50,7 +50,7 @@ public class HttpChecker implements Checker {
 
         AllowedTargetPolicy.TargetResolution target = allowedTargetPolicy.resolveTarget(host);
         if (!target.isAllowed()) {
-            return TcpCheckOutcome.failed(0, target.rejectionReason());
+            return TcpCheckOutcome.targetRejected(target.rejectionReason());
         }
 
         if (httpPath == null || httpPath.isBlank() || !httpPath.startsWith("/")) {
@@ -77,7 +77,7 @@ public class HttpChecker implements Checker {
             AllowedTargetPolicy.TargetResolution currentTarget =
                     allowedTargetPolicy.resolveTarget(address.getHostAddress());
             if (!currentTarget.isAllowed()) {
-                return TcpCheckOutcome.failed(0, currentTarget.rejectionReason());
+                return TcpCheckOutcome.targetRejected(currentTarget.rejectionReason());
             }
             int receivedStatus = requestStatus(address, host, port, requestTarget, timeoutMs);
             long latencyMs = elapsedMillis(startedAt);

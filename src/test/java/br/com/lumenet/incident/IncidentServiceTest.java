@@ -6,6 +6,7 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 
+import br.com.lumenet.check.CheckOutcome;
 import br.com.lumenet.device.CheckType;
 import br.com.lumenet.device.Device;
 import br.com.lumenet.device.DeviceRepository;
@@ -65,14 +66,14 @@ class IncidentServiceTest {
                 DEVICE_ID, IncidentStatus.OPEN
         )).thenReturn(Optional.empty());
 
-        incidentService.processCheckOutcome(DEVICE_ID, false);
-        incidentService.processCheckOutcome(DEVICE_ID, false);
+        incidentService.processCheckOutcome(DEVICE_ID, CheckOutcome.CONFIRMED_FAILURE);
+        incidentService.processCheckOutcome(DEVICE_ID, CheckOutcome.CONFIRMED_FAILURE);
 
         assertEquals(2, device.getConsecutiveFailures());
         verify(incidentRepository, never()).save(
                 org.mockito.ArgumentMatchers.any(Incident.class));
 
-        incidentService.processCheckOutcome(DEVICE_ID, false);
+        incidentService.processCheckOutcome(DEVICE_ID, CheckOutcome.CONFIRMED_FAILURE);
 
         assertEquals(3, device.getConsecutiveFailures());
         org.mockito.ArgumentCaptor<Incident> incident =
@@ -91,7 +92,7 @@ class IncidentServiceTest {
                 DEVICE_ID, IncidentStatus.OPEN
         )).thenReturn(Optional.of(incident));
 
-        incidentService.processCheckOutcome(DEVICE_ID, true);
+        incidentService.processCheckOutcome(DEVICE_ID, CheckOutcome.CONFIRMED_SUCCESS);
 
         assertEquals(0, device.getConsecutiveFailures());
         assertEquals(IncidentStatus.CLOSED, incident.getStatus());
@@ -115,10 +116,46 @@ class IncidentServiceTest {
     @SuppressWarnings("null")
     @Test
     void leavesNoIncidentWhenDeviceHasFewerThanThreeFailures() {
-        incidentService.processCheckOutcome(DEVICE_ID, false);
+        incidentService.processCheckOutcome(DEVICE_ID, CheckOutcome.CONFIRMED_FAILURE);
 
         assertEquals(1, device.getConsecutiveFailures());
         verify(incidentRepository, never()).save(
                 org.mockito.ArgumentMatchers.any(Incident.class));
+    }
+
+    @Test
+    void indeterminateInterruptsFailuresWithoutClosingOrOpeningIncident() {
+        Incident incident = new Incident(device, NOW.minusSeconds(30));
+        device.recordCheckResult(false);
+        device.recordCheckResult(false);
+
+        incidentService.processCheckOutcome(DEVICE_ID, CheckOutcome.INDETERMINATE);
+
+        assertEquals(0, device.getConsecutiveFailures());
+        assertEquals(IncidentStatus.OPEN, incident.getStatus());
+        verify(incidentRepository, never()).findFirstByDevice_IdAndStatusOrderByOpenedAtUtcDesc(
+                DEVICE_ID, IncidentStatus.OPEN
+        );
+        verify(incidentRepository, never()).save(
+                org.mockito.ArgumentMatchers.any(Incident.class)
+        );
+    }
+
+    @Test
+    void failuresBeforeIndeterminateDoNotContributeToTheNextIncident() {
+        device.recordCheckResult(false);
+        device.recordCheckResult(false);
+        incidentService.processCheckOutcome(DEVICE_ID, CheckOutcome.INDETERMINATE);
+        incidentService.processCheckOutcome(DEVICE_ID, CheckOutcome.CONFIRMED_FAILURE);
+        incidentService.processCheckOutcome(DEVICE_ID, CheckOutcome.CONFIRMED_FAILURE);
+        assertEquals(2, device.getConsecutiveFailures());
+        verify(incidentRepository, never()).save(
+                org.mockito.ArgumentMatchers.any(Incident.class)
+        );
+        when(incidentRepository.findFirstByDevice_IdAndStatusOrderByOpenedAtUtcDesc(
+                DEVICE_ID, IncidentStatus.OPEN
+        )).thenReturn(Optional.empty());
+        incidentService.processCheckOutcome(DEVICE_ID, CheckOutcome.CONFIRMED_FAILURE);
+        verify(incidentRepository).save(org.mockito.ArgumentMatchers.any(Incident.class));
     }
 }

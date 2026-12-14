@@ -8,6 +8,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import br.com.lumenet.device.CheckType;
+import br.com.lumenet.check.CheckOutcome;
 import br.com.lumenet.device.Device;
 import br.com.lumenet.device.DeviceRepository;
 import br.com.lumenet.device.DeviceType;
@@ -108,6 +109,6 @@ class IncidentConcurrencyIntegrationTest {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("A verificação concorrente foi interrompida", exception);
         }
-        incidentService.processCheckOutcome(device.getId(), false);
+        incidentService.processCheckOutcome(device.getId(), CheckOutcome.CONFIRMED_FAILURE);
     }
 }

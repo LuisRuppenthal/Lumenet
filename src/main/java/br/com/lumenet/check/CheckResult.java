@@ -6,6 +6,8 @@ import java.util.UUID;
 import br.com.lumenet.device.Device;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -38,6 +40,46 @@ public class CheckResult {
     @Column(name = "error_message", length = 2048)
     private String errorMessage;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private Connectivity connectivity = Connectivity.UNKNOWN;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "identity_status", nullable = false, length = 20)
+    private IdentityStatus identityStatus = IdentityStatus.UNKNOWN;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 24)
+    private CheckOutcome outcome = CheckOutcome.INDETERMINATE;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "outcome_reason", nullable = false, length = 40)
+    private CheckReason outcomeReason = CheckReason.LEGACY;
+
+    @Column(name = "observed_mac", length = 17)
+    private String observedMac;
+
+    @Column(name = "evidence_address", length = 45)
+    private String evidenceAddress;
+
+    @Column(name = "evidence_check_id")
+    private UUID evidenceCheckId;
+
+    @Column(name = "evidence_at_utc")
+    private Instant evidenceAtUtc;
+
+    @Column(name = "evidence_age_ms")
+    private Long evidenceAgeMs;
+
+    @Column(name = "evidence_valid")
+    private Boolean evidenceValid;
+
+    @Column(name = "evidence_source", length = 100)
+    private String evidenceSource;
+
+    @Column(name = "evidence_interface", length = 100)
+    private String evidenceInterface;
+
     protected CheckResult() {
     }
 
@@ -53,6 +95,44 @@ public class CheckResult {
         this.success = success;
         this.latencyMs = latencyMs;
         this.errorMessage = errorMessage;
+    }
+
+    static CheckResult fromCheck(
+            Device device,
+            Instant checkedAtUtc,
+            TcpCheckOutcome protocol,
+            IdentityAssessment assessment
+    ) {
+        CheckResult result = new CheckResult(
+                device, checkedAtUtc, protocol.success(), protocol.latencyMs(),
+                protocol.errorMessage()
+        );
+        result.connectivity = protocol.attempted()
+                ? (protocol.success() ? Connectivity.SUCCESS : Connectivity.FAILURE)
+                : Connectivity.NOT_CHECKED;
+        result.identityStatus = assessment.status();
+        result.outcomeReason = assessment.reason();
+        if (!protocol.attempted()) {
+            result.identityStatus = IdentityStatus.UNKNOWN;
+            result.outcomeReason = CheckReason.TARGET_REJECTED;
+        } else if (result.identityStatus == IdentityStatus.CONFIRMED) {
+            result.outcome = protocol.success()
+                    ? CheckOutcome.CONFIRMED_SUCCESS : CheckOutcome.CONFIRMED_FAILURE;
+            result.outcomeReason = protocol.success()
+                    ? CheckReason.IDENTITY_CONFIRMED : CheckReason.PROTOCOL_FAILURE;
+        }
+        IdentityEvidence evidence = assessment.evidence();
+        if (evidence != null) {
+            result.observedMac = evidence.macAddress();
+            result.evidenceAddress = evidence.address();
+            result.evidenceCheckId = evidence.checkId();
+            result.evidenceAtUtc = evidence.observedAtUtc();
+            result.evidenceAgeMs = evidence.ageMeasuredByServer().toMillis();
+            result.evidenceValid = assessment.evidenceValid();
+            result.evidenceSource = evidence.source();
+            result.evidenceInterface = evidence.networkInterface();
+        }
+        return result;
     }
 
     public UUID getId() {
@@ -81,5 +161,53 @@ public class CheckResult {
 
     public String getErrorMessage() {
         return errorMessage;
+    }
+
+    public Connectivity getConnectivity() {
+        return connectivity;
+    }
+
+    public IdentityStatus getIdentityStatus() {
+        return identityStatus;
+    }
+
+    public CheckOutcome getOutcome() {
+        return outcome;
+    }
+
+    public CheckReason getOutcomeReason() {
+        return outcomeReason;
+    }
+
+    public String getObservedMac() {
+        return observedMac;
+    }
+
+    public String getEvidenceAddress() {
+        return evidenceAddress;
+    }
+
+    public UUID getEvidenceCheckId() {
+        return evidenceCheckId;
+    }
+
+    public Instant getEvidenceAtUtc() {
+        return evidenceAtUtc;
+    }
+
+    public Long getEvidenceAgeMs() {
+        return evidenceAgeMs;
+    }
+
+    public Boolean getEvidenceValid() {
+        return evidenceValid;
+    }
+
+    public String getEvidenceSource() {
+        return evidenceSource;
+    }
+
+    public String getEvidenceInterface() {
+        return evidenceInterface;
     }
 }

@@ -130,11 +130,19 @@ export function toDeviceRow(device, checks) {
             latency: "—"
         };
     }
-    if (typeof latestCheck.success !== "boolean"
+    if (!["CONFIRMED_SUCCESS", "CONFIRMED_FAILURE", "INDETERMINATE"]
+            .includes(latestCheck.result)
+            || !["SUCCESS", "FAILURE", "NOT_CHECKED", "UNKNOWN"]
+                .includes(latestCheck.connectivity)
+            || typeof latestCheck.reasonDescription !== "string"
             || typeof latestCheck.latencyMs !== "number"
             || !Number.isFinite(latestCheck.latencyMs)) {
         throw new Error("A resposta da API contém uma verificação inválida.");
     }
+
+    const status = latestCheck.result === "INDETERMINATE"
+        ? `Indeterminado: ${latestCheck.reasonDescription}`
+        : latestCheck.result === "CONFIRMED_SUCCESS" ? "Sucesso" : "Falha";
 
     return {
         id: device.id,
@@ -143,8 +151,10 @@ export function toDeviceRow(device, checks) {
         type: DEVICE_TYPE_LABELS[device.type] ?? device.type,
         host: typeof device.host === "string" ? device.host : "—",
         macAddress: deviceMacAddressLabel(device),
-        status: latestCheck.success ? "Sucesso" : "Falha",
-        latency: `${latestCheck.latencyMs} ms`
+        status,
+        latency: latestCheck.connectivity === "NOT_CHECKED"
+            ? "—"
+            : `${latestCheck.latencyMs} ms`
     };
 }
 
@@ -578,7 +588,7 @@ export function initializeDevicesPage() {
                     size: "1"
                 });
                 const checks = await request(
-                    `/api/devices/${encodeURIComponent(device.id)}/checks?${query}`
+                    `/api/v2/devices/${encodeURIComponent(device.id)}/checks?${query}`
                 );
                 if (!isPagedResponse(checks)) {
                     throw new Error("A resposta da API contém um histórico inválido.");

@@ -1,9 +1,11 @@
 package br.com.lumenet.incident;
 
 import java.time.Clock;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
+import br.com.lumenet.check.CheckOutcome;
 import br.com.lumenet.device.Device;
 import br.com.lumenet.device.DeviceNotFoundException;
 import br.com.lumenet.device.DeviceRepository;
@@ -39,12 +41,19 @@ public class IncidentService {
     }
 
     @Transactional
-    public void processCheckOutcome(UUID deviceId, boolean success) {
+    public void processCheckOutcome(UUID deviceId, CheckOutcome outcome) {
+        Objects.requireNonNull(outcome, "O resultado da verificação é obrigatório");
         Device device = lockDevice(deviceId);
         if (!device.isEnabled()) {
             return;
         }
 
+        if (outcome == CheckOutcome.INDETERMINATE) {
+            device.resetConsecutiveFailures();
+            return;
+        }
+
+        boolean success = outcome == CheckOutcome.CONFIRMED_SUCCESS;
         device.recordCheckResult(success);
         if (success) {
             closeOpenIncidentIfPresent(deviceId);

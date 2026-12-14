@@ -15,7 +15,7 @@ class T47DhcpValidationTest {
     void documentsDhcpLeaseRenewalAndReceivedAddressConfirmation() throws Exception {
         String section = dhcpSection();
 
-        assertTrue(section.contains("Renove a concessão DHCP no próprio dispositivo"));
+        assertTrue(section.contains("renove a concessão DHCP no próprio dispositivo"));
         assertTrue(section.contains("Confirme nas"));
         assertTrue(section.contains("qual IP ele recebeu"));
         assertTrue(section.contains("Reiniciar toda a rede não"));

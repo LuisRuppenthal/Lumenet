@@ -10,14 +10,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-import br.com.lumenet.device.AllowedTargetPolicy;
-import br.com.lumenet.device.CheckType;
 import br.com.lumenet.device.Device;
-import br.com.lumenet.device.DeviceDiscoveryService;
-import br.com.lumenet.device.DeviceMacRecoveryResult;
 import br.com.lumenet.device.DeviceRepository;
-import br.com.lumenet.incident.IncidentService;
 import jakarta.annotation.PreDestroy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.lang.NonNull;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -26,13 +23,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class CheckScheduler {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(CheckScheduler.class);
+
     private final DeviceRepository deviceRepository;
     private final TcpChecker tcpChecker;
     private final HttpChecker httpChecker;
     private final IcmpChecker icmpChecker;
-    private final CheckResultRepository checkResultRepository;
-    private final IncidentService incidentService;
-    private final DeviceDiscoveryService deviceDiscoveryService;
+    private final CheckRecordingService checkRecordingService;
     private final Clock clock;
     private final ExecutorService executor;
     private final Map<UUID, Instant> lastStartedAt = new ConcurrentHashMap<>();
@@ -44,18 +41,14 @@ public class CheckScheduler {
             TcpChecker tcpChecker,
             HttpChecker httpChecker,
             IcmpChecker icmpChecker,
-            CheckResultRepository checkResultRepository,
-            IncidentService incidentService,
-            DeviceDiscoveryService deviceDiscoveryService
+            CheckRecordingService checkRecordingService
     ) {
         this(
                 deviceRepository,
                 tcpChecker,
                 httpChecker,
                 icmpChecker,
-                checkResultRepository,
-                incidentService,
-                deviceDiscoveryService,
+                checkRecordingService,
                 Clock.systemUTC(),
                 Executors.newVirtualThreadPerTaskExecutor()
         );
@@ -66,32 +59,7 @@ public class CheckScheduler {
             TcpChecker tcpChecker,
             HttpChecker httpChecker,
             IcmpChecker icmpChecker,
-            CheckResultRepository checkResultRepository,
-            IncidentService incidentService,
-            Clock clock,
-            ExecutorService executor
-    ) {
-        this(
-                deviceRepository,
-                tcpChecker,
-                httpChecker,
-                icmpChecker,
-                checkResultRepository,
-                incidentService,
-                new DeviceDiscoveryService(new AllowedTargetPolicy()),
-                clock,
-                executor
-        );
-    }
-
-    CheckScheduler(
-            DeviceRepository deviceRepository,
-            TcpChecker tcpChecker,
-            HttpChecker httpChecker,
-            IcmpChecker icmpChecker,
-            CheckResultRepository checkResultRepository,
-            IncidentService incidentService,
-            DeviceDiscoveryService deviceDiscoveryService,
+            CheckRecordingService checkRecordingService,
             Clock clock,
             ExecutorService executor
     ) {
@@ -99,9 +67,7 @@ public class CheckScheduler {
         this.tcpChecker = tcpChecker;
         this.httpChecker = httpChecker;
         this.icmpChecker = icmpChecker;
-        this.checkResultRepository = checkResultRepository;
-        this.incidentService = incidentService;
-        this.deviceDiscoveryService = deviceDiscoveryService;
+        this.checkRecordingService = checkRecordingService;
         this.clock = clock;
         this.executor = executor;
     }
@@ -145,47 +111,6 @@ public class CheckScheduler {
             }
 
             TcpCheckOutcome outcome = check(current);
-            boolean hostMacMismatch = outcome.success()
-                    && !current.getMacAddresses().isEmpty()
-                    && deviceDiscoveryService.isHostMacMismatch(
-                            current.getHost(),
-                            current.getMacAddresses()
-                    );
-            if ((!outcome.success() || hostMacMismatch)
-                    && !current.getMacAddresses().isEmpty()) {
-                DeviceMacRecoveryResult recovery =
-                        deviceDiscoveryService.recoverHost(current.getMacAddresses());
-                if (recovery.recovered()
-                        && !recovery.host().equals(current.getHost())) {
-                    current.updateHostAutomatically(recovery.host());
-                    deviceRepository.saveAndFlush(current);
-                    outcome = check(current);
-                    if (!outcome.success()) {
-                        outcome = withRecoveryMessage(
-                                outcome,
-                                "O Host foi atualizado automaticamente, mas a nova verificação falhou"
-                        );
-                    }
-                } else {
-                    String recoveryMessage;
-                    if (hostMacMismatch) {
-                        recoveryMessage = "O IP atual responde com um MAC diferente dos "
-                                + "cadastrados; "
-                                + (recovery.recovered()
-                                        ? "a recuperação não encontrou um IP diferente"
-                                        : recovery.message());
-                    } else {
-                        recoveryMessage = recovery.recovered()
-                                ? "O MAC corresponde ao Host atual; o endereço não foi alterado"
-                                : recovery.message();
-                    }
-                    outcome = withRecoveryMessage(
-                            outcome,
-                            recoveryMessage
-                    );
-                }
-            }
-
             if (!deviceRepository.findById(deviceId)
                     .map(device -> device.isEnabled())
                     .orElse(false)) {
@@ -193,6 +118,8 @@ public class CheckScheduler {
             }
 
             consumeOutcome(current, outcome, startedAt);
+        } catch (RuntimeException exception) {
+            LOGGER.error("Não foi possível concluir a verificação do dispositivo {}", deviceId, exception);
         } finally {
             inFlight.remove(deviceId);
         }
@@ -206,25 +133,8 @@ public class CheckScheduler {
         };
     }
 
-    private TcpCheckOutcome withRecoveryMessage(
-            TcpCheckOutcome outcome,
-            String recoveryMessage
-    ) {
-        String message = outcome.errorMessage() == null || outcome.errorMessage().isBlank()
-                ? recoveryMessage
-                : outcome.errorMessage() + "; " + recoveryMessage;
-        return TcpCheckOutcome.failed(outcome.latencyMs(), message);
-    }
-
     protected void consumeOutcome(Device device, TcpCheckOutcome outcome, Instant startedAt) {
-        checkResultRepository.save(new CheckResult(
-                device,
-                startedAt,
-                outcome.success(),
-                outcome.latencyMs(),
-                outcome.errorMessage()
-        ));
-        incidentService.processCheckOutcome(device.getId(), outcome.success());
+        checkRecordingService.record(device, startedAt, outcome, clock.instant());
     }
 
     @PreDestroy

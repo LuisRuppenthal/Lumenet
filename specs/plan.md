@@ -2,6 +2,9 @@
 
 ## Contexto
 Implementa a especificação do Lumenet, respeitando a constituição do projeto.
+O conteúdo histórico deste plano descreve a base existente; a seção
+**Evolução da plataforma** define as mudanças futuras e prevalece onde houver
+conflito. Nenhuma etapa futura é considerada implementada por estar neste plano.
 
 ## Arquitetura
 - API HTTP com Spring Boot, um pacote por recurso: device, check, incident,
@@ -253,10 +256,10 @@ inexistente, 409 conflito, 413 corpo grande, 429 login bloqueado
   tarefas. Se o M1 apertar, adiar T-14 e T-16 para janeiro antes de cortar
   testes
 - Corrida na abertura de incidente, mitigada por D-04
-- Mudança de IP por DHCP pode fazer um dispositivo monitorado deixar de
-  responder no endereço cadastrado; orientar reserva DHCP ou DNS local e
-  encaminhamento ao administrador quando necessário, sem associação automática
-  no Lumenet (D-20)
+- Mudança de IP por DHCP pode fazer o dispositivo deixar de responder ou outro
+  aparelho responder em seu lugar. A recuperação atual RF-24 é limitada à rede
+  visível pelo processo; a evolução REQ-001 a REQ-018 trata identidade
+  indeterminada e agente local, sem depender de reserva DHCP.
 - Crescimento das tabelas check_result e log_event sem política de limpeza;
   proposta de retenção de 90 dias, fora de escopo por ora
 - SSRF e DNS rebinding na verificação, mitigados por D-05; a política dinâmica
@@ -278,3 +281,119 @@ inexistente, 409 conflito, 413 corpo grande, 429 login bloqueado
 - Interface: a descoberta é opcional; se o tempo do M6 apertar, adiar T-39
   antes de reduzir o fluxo principal de cadastro manual. Se ainda for
   necessário, cortar a tela do painel (T-36).
+
+## Evolução da plataforma
+
+### Princípios e implantação incremental
+- Primeiro corrigir a representação de identidade e o falso sucesso, depois
+  entregar o agente Windows, antes de acrescentar funcionalidades invasivas.
+- Servidor central mantém API, persistência, política, auditoria, incidentes e
+  autorização. O agente é um componente instalado na rede do local, faz
+  somente operações autorizadas e reporta evidências; clientes web, desktop e
+  mobile não fazem sondagens diretamente nem contêm regra de negócio.
+- Preservar a interface web atual, responsiva e sem framework. PWA,
+  empacotamento desktop, aplicativo mobile e bibliotecas novas são opções
+  futuras sujeitas a decisão justificada; não alterar a stack da constituição
+  sem decisão e mudança separada dela. Não prometer operação offline.
+- Cada marco deve poder ser entregue e validado separadamente; recursos ainda
+  não entregues não aparecem como disponíveis. O atendimento multicliente
+  depende de isolamento testado, não apenas de um filtro visual.
+
+### Identidade e métricas
+- Substituir o resultado binário por resultado de conectividade, estado de
+  identidade, resultado final trivalorado e motivo. Manter evidência de
+  origem, instante, interface e validade; não considerar uma entrada ARP
+  sem idade verificável como confirmação. A coleta local deve verificar a
+  interface e estar ligada à execução, não confiar apenas em relógio remoto:
+  correlacionar solicitação, resposta e validade medida pelo servidor.
+- Revalidar a identidade no mesmo IP verificado; correspondência de MAC é
+  evidência local sujeita a falsificação, não garantia de identidade. Um
+  resultado indeterminado interrompe sequência de falhas e não abre nem fecha
+  incidente. Falha confirmada requer MAC esperado e falha do protocolo.
+- Migrar resultados anteriores com identidade desconhecida e resultado
+  original preservado; não reclassificar como confirmados. Disponibilidade
+  confirmada e métrica legada coexistem com nomes e denominadores explícitos.
+- Definir contratos versionados para estado e motivo antes de implementá-los.
+  Uma resposta legada que só permite booleano não deve representar
+  indeterminado como sucesso; prever atualização coordenada de clientes e
+  comunicação de eventual incompatibilidade, sem converter desconhecido em
+  confirmação. O endpoint novo fornece também última evidência e status de
+  latência calculado pelo servidor.
+- Status segue REQ-006 a REQ-008, inclusive limites configuráveis e cinza para
+  evidência indisponível. Texto acessível acompanha a bolinha; não tratar
+  tempo de TCP, HTTP e ICMP como medições intercambiáveis de qualidade.
+
+### Agente Windows
+- Instalação e vínculo explícitos com o servidor, com credencial individual
+  revogável, canal autenticado e criptografado, sem expor API à internet por
+  padrão. Definir no desenho detalhado pareamento, armazenamento protegido,
+  expiração, renovação, revogação, recuperação, privilégios e atualização antes
+  da implementação; rejeitar comandos repetidos, expirados ou de outro local.
+- Descoberta ativa IPv4 e resolução de vizinhos devem ser validadas no Windows
+  com dispositivos reais e dados sintéticos, em diferentes interfaces. Medir
+  idade e origem da evidência; não assumir que ICMP ou ARP respondem sempre.
+  A implementação deve respeitar os limites de REQ-013 e informar resultado
+  incompleto; nenhuma correspondência parcial pode atualizar Host.
+- A configuração Docker existente permanece: não presumir que `network_mode:
+  host` em Docker Desktop fornece acesso à camada 2 da rede física. O agente
+  enxerga sua própria rede; o servidor aceita somente evidências vinculadas ao
+  agente, local, comando e política atuais.
+- Na mudança de faixa, propor CIDR ao ADMIN sem autorizar nem sondar. A
+  confirmação altera a política por fluxo já auditado. Revalidar política e
+  versão do cadastro antes da atualização automática; registrar mudança e
+  repetir a verificação. Sem agente, manter funcionalidade de consulta e
+  informar estado indeterminado.
+
+### Clientes, locais e migração
+- Introduzir cliente, local, associação de usuário, agente e escopo das
+  entidades existentes; aplicar isolamento no serviço, persistência, consultas,
+  eventos e exportação, inclusive por identificador e em tarefas de fundo.
+  Usar chaves/índices compostos adequados por local; não confiar em IDs do
+  cliente recebidos sem autorização.
+- Migração transacional Flyway cria cliente e local padrão, associa registros,
+  CIDRs, auditorias e usuários existentes e preserva IDs e histórico.
+  Inicialização e reversão operacional devem ser testadas em cópia sintética;
+  documentar backup, validação e recuperação antes da migração. Contas já
+  existentes não ganham acesso a novos clientes por padrão.
+- Antes da implantação multicliente, não oferecer separação comercial por
+  cliente como se fosse uma fronteira de segurança. Integrações, alertas,
+  credenciais e relatórios devem nascer escopados, não ser adaptados depois.
+
+### Funcionalidades posteriores
+- Alertas: modelar eventos e entrega desacoplados, idempotência, limite de
+  repetição, recuperação e falha observável. Começar por e-mail/Telegram;
+  WhatsApp somente após verificar integração oficial, custos e consentimento.
+- Gráficos: reaproveitar dados de verificações com período, intervalos e
+  estados desconhecidos explícitos. Uma política de retenção e agregação deve
+  ser definida antes do crescimento de armazenamento.
+- OUI: usar fonte licenciada e versionada com atualização controlada; lookup
+  local, atribuições desconhecidas/aleatórias tratadas sem inferência indevida.
+- Topologia: começar por edição manual; descoberta automática depende de
+  fontes apropriadas e sempre sinaliza confiança e data da evidência.
+- Backup/SNMP: criar suporte apenas por protocolos e equipamentos validados,
+  sem comandos de escrita. Antes de armazenar credenciais ou configurações,
+  definir armazenamento protegido, rotação de chave, retenção, mascaramento e
+  testes de acesso cruzado; SNMPv3 é preferencial.
+- Ferramentas: Wake-on-LAN e scanner por agente e sob confirmação, limites e
+  auditoria; calculadora sem tráfego; WHOIS externo apenas com consentimento
+  explícito sobre divulgação do endereço. Não habilitar alvos automaticamente.
+- Ordem de serviço e PDF: escopar ao local, separar observação de evidência e
+  incluir comparação antes/depois; gerar sem dados sensíveis desnecessários.
+- Mobile: primeiro modo campo web responsivo; avaliar PWA e aplicações nativas
+  depois de validar uso. O agente permanece independente do aplicativo.
+
+### Riscos e validação por marco
+- MAC ausente, cache antigo, falsificação, rede isolada e scan parcial: estado
+  indeterminado e motivo; nunca substituir identidade por um palpite.
+- Indisponibilidade de agente ou servidor: sem conclusão de queda automática
+  baseada em ausência de comunicação; sem alteração automática de Host.
+- Alteração concorrente de Host, agente, permissão ou CIDR: descartar resposta
+  obsoleta e revalidar de forma atômica antes da gravação.
+- Multiusuário e clientes diferentes: testes de isolamento por ID, em consultas,
+  eventos, execução, armazenamento e exportação; falha bloqueia a entrega.
+- Privacidade: notificações, backup, PDF, dados OUI e WHOIS precisam de
+  minimização, destino claro, controle de acesso e retenção.
+- Cada marco exige testes unitários de regras, integração de endpoints e
+  autorização, testes de migração quando aplicável, cenários de interface e
+  documentação. Validação real do agente no Windows é requisito adicional,
+  sem substituir testes reproduzíveis com rede sintética.

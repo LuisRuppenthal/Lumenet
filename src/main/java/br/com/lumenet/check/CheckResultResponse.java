@@ -7,7 +7,7 @@ public record CheckResultResponse(
         UUID id,
         UUID deviceId,
         Instant checkedAtUtc,
-        boolean success,
+        Boolean success,
         long latencyMs,
         String errorMessage
 ) {
@@ -17,7 +17,11 @@ public record CheckResultResponse(
                 result.getId(),
                 result.getDeviceId(),
                 result.getCheckedAtUtc(),
-                result.isSuccess(),
+                switch (result.getOutcome()) {
+                    case CONFIRMED_SUCCESS -> Boolean.TRUE;
+                    case CONFIRMED_FAILURE -> Boolean.FALSE;
+                    case INDETERMINATE -> null;
+                },
                 result.getLatencyMs(),
                 result.getErrorMessage()
         );
