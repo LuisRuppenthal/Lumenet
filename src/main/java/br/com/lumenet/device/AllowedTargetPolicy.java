@@ -1,5 +1,6 @@
 package br.com.lumenet.device;
 
+import java.math.BigInteger;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
@@ -91,6 +92,20 @@ public final class AllowedTargetPolicy {
             return false;
         }
         return allowedCidrs.get().stream().anyMatch(allowed -> allowed.contains(requested));
+    }
+
+    public boolean isCidrAllowed(String value) {
+        CidrRange requested = CidrRange.parseLiteral(value);
+        if (requested == null || requested.addressCount().compareTo(BigInteger.valueOf(256)) > 0
+                || allowedCidrs.get().stream().noneMatch(allowed -> allowed.contains(requested))) {
+            return false;
+        }
+        for (int index = 0; index < requested.addressCount().intValue(); index++) {
+            if (isBlockedByRn02(requested.addressAt(index))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public String rejectionReason(String host) {

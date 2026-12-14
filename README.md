@@ -115,6 +115,7 @@ Use o resultado gerado em `JWT_SECRET`. Não reutilize o segredo entre ambientes
 | `DB_USERNAME` | Configurado pelo Compose | Padrão local: `lumenet` |
 | `DB_PASSWORD` | Configurada com `POSTGRES_PASSWORD` | Obrigatória |
 | `SERVER_PORT` | Não parametrizada pelo Compose | Padrão: `8080` |
+| `SERVER_ADDRESS` | `0.0.0.0` no contêiner; porta publicada somente no host local | Padrão: `127.0.0.1` |
 
 O Maven não carrega o `.env` automaticamente.
 
@@ -133,6 +134,11 @@ Serviços:
 
 O Compose espera o banco ficar saudável. Depois, o Flyway aplica as migrações
 automaticamente.
+
+A API fica acessível apenas na própria máquina por padrão. O desenho do futuro
+vínculo de agentes, inclusive os requisitos para acesso remoto seguro, está em
+[vínculo seguro do agente](src/main/resources/agent-binding.md); o agente e seu
+canal de comunicação ainda não estão disponíveis.
 
 ```powershell
 docker compose logs -f lumenet
