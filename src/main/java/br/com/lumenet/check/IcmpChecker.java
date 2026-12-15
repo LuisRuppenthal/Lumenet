@@ -69,16 +69,18 @@ public class IcmpChecker implements Checker {
 
         try {
             if (reachabilityProbe.isReachable(address, timeoutMs)) {
-                return TcpCheckOutcome.successful(elapsedMillis(startedAt));
+                return TcpCheckOutcome.successful(elapsedMillis(startedAt), address.getHostAddress());
             }
             return TcpCheckOutcome.failed(
                     elapsedMillis(startedAt),
-                    "O dispositivo não respondeu à verificação ICMP"
+                    "O dispositivo não respondeu à verificação ICMP",
+                    address.getHostAddress()
             );
         } catch (IOException exception) {
             return TcpCheckOutcome.failed(
                     elapsedMillis(startedAt),
-                    "Não foi possível verificar o endereço por ICMP"
+                    "Não foi possível verificar o endereço por ICMP",
+                    address.getHostAddress()
             );
         }
     }

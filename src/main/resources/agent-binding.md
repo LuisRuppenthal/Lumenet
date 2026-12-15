@@ -17,6 +17,9 @@ real de clientes e locais depende das tarefas T-60 a T-62.
   não registrar cabeçalhos de autorização nem corpos com credenciais.
 - O agente deve verificar a cadeia e o nome do certificado do servidor, sem
   opção de ignorar erros; provisionar CA privada com segurança quando usada.
+  O cliente HTTPS do agente valida ambos com a confiança padrão da JVM,
+  recusa redirecionamentos e limita o prazo e o tamanho das respostas. Ele
+  ainda não está integrado a endpoints ou a um agente instalado.
   Não confiar em cabeçalhos de proxy enviados diretamente pelo cliente. A
   implementação do proxy, TLS e seus testes precedem qualquer endpoint remoto.
 - Um ADMIN autenticado e autorizado no local inicia um pareamento explícito.
@@ -24,7 +27,8 @@ real de clientes e locais depende das tarefas T-60 a T-62.
   mostrado uma única vez por canal protegido e sem URL ou log. O agente o
   apresenta por TLS; o servidor consome o código atomicamente e emite uma
   credencial aleatória individual. O código não autoriza sondagens. Esses
-  passos de transporte e confirmação ainda não estão implementados.
+  O serviço interno já emite e consome o código atomicamente, guardando apenas
+  seu hash; o transporte e a confirmação ainda não estão implementados.
 - O segredo do agente deve ser armazenado no Windows usando DPAPI, protegido
   pela identidade de serviço e ACL restrita, nunca em texto puro, argumentos,
   variáveis de ambiente permanentes ou logs. O servidor guarda apenas SHA-256
@@ -66,3 +70,13 @@ política e do cadastro antes de alterar Host pertence à T-57.
 Nenhuma operação de coleta ou alteração de Host está habilitada por este
 desenho. A integração futura também deve impor limites de sondagem e privilégio
 mínimo, rejeitar operações não previstas e não registrar credenciais.
+
+## Situação da implementação
+
+O inventário de interfaces e o planejamento da interseção com a política não
+enviam tráfego e não confirmam identidade. A coleta permanece desabilitada:
+`ResolveIpNetEntry2` não documenta um prazo ou cancelamento que comprove o
+limite de 250 ms por sonda. O código de vínculo, o cliente HTTPS e o
+armazenamento de credenciais ainda não constituem um agente instalado ou um
+canal integrado. A indisponibilidade de evidência não deve ser interpretada
+como dispositivo desligado.
