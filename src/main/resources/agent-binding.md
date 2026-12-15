@@ -76,7 +76,8 @@ mínimo, rejeitar operações não previstas e não registrar credenciais.
 O inventário de interfaces e o planejamento da interseção com a política não
 enviam tráfego e não confirmam identidade. A coleta permanece desabilitada:
 `ResolveIpNetEntry2` não documenta um prazo ou cancelamento que comprove o
-limite de 250 ms por sonda. O código de vínculo, o cliente HTTPS e o
-armazenamento de credenciais ainda não constituem um agente instalado ou um
-canal integrado. A indisponibilidade de evidência não deve ser interpretada
-como dispositivo desligado.
+limite de 250 ms por sonda. O pacote da T-56.2 fornece um processo e serviço Windows independentes; sua
+instalação e recuperação estão em `src/main/windows-agent/README.md`. O código
+de vínculo, o cliente HTTPS e o armazenamento de credenciais ainda não estão
+integrados ao agente nem formam um canal operacional. A indisponibilidade de
+evidência não deve ser interpretada como dispositivo desligado.

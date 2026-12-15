@@ -324,6 +324,15 @@ inexistente, 409 conflito, 413 corpo grande, 429 login bloqueado
   tempo de TCP, HTTP e ICMP como medições intercambiáveis de qualidade.
 
 ### Agente Windows
+- T-56.2: o pacote independente usa JDK 25 (`jpackage` em modo app-image)
+  e um pequeno serviço compilado com o .NET Framework do Windows, sem acesso
+  administrativo em execução. O serviço usa conta virtual dedicada; instalar
+  e atualizar exigem administrador local. O pacote ZIP é verificado por
+  assinatura CMS, cadeia de certificado de assinatura de código e impressão
+  digital previamente confirmada. A assinatura de distribuição depende de
+  certificado fornecido pelo mantenedor; pacotes não assinados são recusados.
+  Essas ferramentas são necessárias apenas à criação e operação do serviço
+  Windows e não acrescentam bibliotecas ao servidor.
 - Instalação e vínculo explícitos com o servidor, com credencial individual
   revogável, canal autenticado e criptografado, sem expor API à internet por
   padrão. Definir no desenho detalhado pareamento, armazenamento protegido,
