@@ -4,6 +4,9 @@ import java.net.InetAddress;
 import java.net.InterfaceAddress;
 import java.net.NetworkInterface;
 import java.net.SocketException;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Collections;
 import java.util.List;
 
@@ -45,6 +48,56 @@ class WindowsNetworkInterfacesTest {
         var inventory = new WindowsNetworkInterfaces(() -> null);
 
         assertThrows(SocketException.class, inventory::snapshot);
+    }
+
+    @Test
+    void reportsLocalIpv4CandidateWithoutClaimingConnectivity() throws Exception {
+        NetworkInterface physical = network("ethernet", 4, true, false);
+        NetworkInterface virtual = network("virtual", 7, false, true);
+        List<InterfaceAddress> physicalAddresses = List.of(address("192.0.2.10", 24));
+        List<InterfaceAddress> virtualAddresses = List.of(address("198.51.100.1", 24));
+        when(physical.getInterfaceAddresses()).thenReturn(physicalAddresses);
+        when(virtual.getInterfaceAddresses()).thenReturn(virtualAddresses);
+        Instant now = Instant.parse("2026-01-01T00:00:00Z");
+        var inventory = new WindowsNetworkInterfaces(
+                () -> Collections.enumeration(List.of(physical, virtual)));
+        var status = new WindowsAgentStatus(inventory, Clock.fixed(now, ZoneOffset.UTC));
+
+        var report = status.snapshot();
+
+        assertEquals(now, report.capturedAt());
+        assertEquals(WindowsAgentStatus.NetworkState.IPV4_CANDIDATE_PRESENT, report.networkState());
+        assertEquals(2, report.interfaces().size());
+        assertEquals("192.0.2.10", report.interfaces().getFirst().ipv4Addresses().getFirst().address());
+        assertThrows(UnsupportedOperationException.class, () -> report.interfaces().clear());
+    }
+
+    @Test
+    void reportsNoCandidateForDownUnindexedOrLinkLocalInterfaces() throws Exception {
+        NetworkInterface down = network("down", 4, false, false);
+        NetworkInterface unindexed = network("unindexed", 0, true, true);
+        NetworkInterface linkLocal = network("link-local", 8, true, false);
+        List<InterfaceAddress> downAddresses = List.of(address("192.0.2.10", 24));
+        List<InterfaceAddress> unindexedAddresses = List.of(address("198.51.100.1", 24));
+        List<InterfaceAddress> linkLocalAddresses = List.of(address("169.254.1.1", 16));
+        when(down.getInterfaceAddresses()).thenReturn(downAddresses);
+        when(unindexed.getInterfaceAddresses()).thenReturn(unindexedAddresses);
+        when(linkLocal.getInterfaceAddresses()).thenReturn(linkLocalAddresses);
+        var status = new WindowsAgentStatus(
+                new WindowsNetworkInterfaces(() -> Collections.enumeration(List.of(down, unindexed, linkLocal))),
+                Clock.systemUTC());
+
+        var report = status.snapshot();
+
+        assertEquals(WindowsAgentStatus.NetworkState.NO_IPV4_CANDIDATE, report.networkState());
+        assertEquals(3, report.interfaces().size());
+    }
+
+    @Test
+    void statusPropagatesInventoryFailures() {
+        var status = new WindowsAgentStatus(new WindowsNetworkInterfaces(() -> null), Clock.systemUTC());
+
+        assertThrows(SocketException.class, status::snapshot);
     }
 
     private static NetworkInterface network(String name, int index, boolean up, boolean virtual)
