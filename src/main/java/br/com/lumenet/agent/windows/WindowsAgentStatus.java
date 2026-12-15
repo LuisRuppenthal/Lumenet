@@ -25,8 +25,7 @@ public final class WindowsAgentStatus {
 
     public Report snapshot() throws SocketException {
         List<WindowsNetworkInterfaces.LocalInterface> interfaces = networkInterfaces.snapshot();
-        boolean hasCandidate = interfaces.stream().anyMatch(network -> network.up()
-                && network.index() > 0 && !network.ipv4Addresses().isEmpty());
+        boolean hasCandidate = interfaces.stream().anyMatch(WindowsNetworkInterfaces.LocalInterface::ipv4Candidate);
         return new Report(clock.instant(), hasCandidate ? NetworkState.IPV4_CANDIDATE_PRESENT
                 : NetworkState.NO_IPV4_CANDIDATE, interfaces);
     }
@@ -36,12 +35,30 @@ public final class WindowsAgentStatus {
         NO_IPV4_CANDIDATE
     }
 
+    public enum InventoryLimitation {
+        IPV4_ONLY,
+        UNUSABLE_IPV4_ADDRESSES_OMITTED,
+        ADDRESSES_MAY_BE_FILTERED_BY_PERMISSIONS,
+        VIRTUAL_FLAG_DOES_NOT_IDENTIFY_ALL_VIRTUAL_ADAPTERS,
+        SNAPSHOT_NOT_ATOMIC,
+        CONNECTIVITY_AUTHORIZATION_AND_IDENTITY_NOT_VERIFIED
+    }
+
     public record Report(Instant capturedAt, NetworkState networkState,
                          List<WindowsNetworkInterfaces.LocalInterface> interfaces) {
         public Report {
             Objects.requireNonNull(capturedAt);
             Objects.requireNonNull(networkState);
             interfaces = List.copyOf(interfaces);
+        }
+
+        public List<InventoryLimitation> limitations() {
+            return List.of(InventoryLimitation.IPV4_ONLY,
+                    InventoryLimitation.UNUSABLE_IPV4_ADDRESSES_OMITTED,
+                    InventoryLimitation.ADDRESSES_MAY_BE_FILTERED_BY_PERMISSIONS,
+                    InventoryLimitation.VIRTUAL_FLAG_DOES_NOT_IDENTIFY_ALL_VIRTUAL_ADAPTERS,
+                    InventoryLimitation.SNAPSHOT_NOT_ATOMIC,
+                    InventoryLimitation.CONNECTIVITY_AUTHORIZATION_AND_IDENTITY_NOT_VERIFIED);
         }
     }
 }
