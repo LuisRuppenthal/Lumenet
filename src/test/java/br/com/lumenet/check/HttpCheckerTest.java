@@ -10,6 +10,7 @@ import br.com.lumenet.device.AllowedTargetPolicy;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -33,6 +34,7 @@ class HttpCheckerTest {
                             "/health", 204, 1000);
 
             assertTrue(outcome.isSuccess());
+            assertEquals("127.0.0.1", outcome.checkedAddress());
             assertTrue(outcome.latencyMs() >= 0);
             assertTrue(outcome.errorMessage() == null);
         } finally {
@@ -55,6 +57,7 @@ class HttpCheckerTest {
                             "/health", 200, 1000);
 
             assertFalse(outcome.isSuccess());
+            assertEquals("127.0.0.1", outcome.checkedAddress());
             assertTrue(outcome.errorMessage().contains("Status HTTP recebido"));
         } finally {
             server.stop(0);
@@ -72,6 +75,7 @@ class HttpCheckerTest {
                 new HttpChecker(policy).check("127.0.0.1", closedPort, "/health", 200, 1000);
 
         assertFalse(outcome.isSuccess());
+        assertEquals("127.0.0.1", outcome.checkedAddress());
         assertTrue(outcome.errorMessage().contains("conectar"));
     }
 

@@ -50,6 +50,7 @@ public class TcpChecker implements Checker {
         }
 
         long startedAt = System.nanoTime();
+        String checkedAddress = null;
         try (Socket socket = socketFactory.create()) {
             InetAddress address = target.addresses().get(0);
             AllowedTargetPolicy.TargetResolution currentTarget =
@@ -57,15 +58,17 @@ public class TcpChecker implements Checker {
             if (!currentTarget.isAllowed()) {
                 return TcpCheckOutcome.targetRejected(currentTarget.rejectionReason());
             }
+            checkedAddress = address.getHostAddress();
             socket.connect(new InetSocketAddress(address, port), timeoutMs);
             long latencyMs = elapsedMillis(startedAt);
-            return TcpCheckOutcome.successful(latencyMs);
+            return TcpCheckOutcome.successful(latencyMs, checkedAddress);
         } catch (SocketTimeoutException exception) {
-            return TcpCheckOutcome.failed(elapsedMillis(startedAt), "Tempo limite excedido");
+            return TcpCheckOutcome.failed(elapsedMillis(startedAt), "Tempo limite excedido", checkedAddress);
         } catch (IOException exception) {
             return TcpCheckOutcome.failed(
                     elapsedMillis(startedAt),
-                    "Não foi possível conectar ao endereço"
+                    "Não foi possível conectar ao endereço",
+                    checkedAddress
             );
         }
     }

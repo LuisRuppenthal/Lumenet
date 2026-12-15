@@ -70,6 +70,7 @@ public class HttpChecker implements Checker {
         }
 
         long startedAt = System.nanoTime();
+        String checkedAddress = null;
         try {
             URI requestUri = URI.create("http://" + uriHost(host) + ":" + port + httpPath);
             String requestTarget = requestTarget(requestUri);
@@ -79,31 +80,35 @@ public class HttpChecker implements Checker {
             if (!currentTarget.isAllowed()) {
                 return TcpCheckOutcome.targetRejected(currentTarget.rejectionReason());
             }
+            checkedAddress = address.getHostAddress();
             int receivedStatus = requestStatus(address, host, port, requestTarget, timeoutMs);
             long latencyMs = elapsedMillis(startedAt);
 
             if (receivedStatus == expectedStatus) {
-                return TcpCheckOutcome.successful(latencyMs);
+                return TcpCheckOutcome.successful(latencyMs, checkedAddress);
             }
 
             if (receivedStatus >= 300 && receivedStatus <= 399) {
                 return TcpCheckOutcome.failed(
                         latencyMs,
-                        "Redirecionamento HTTP não é seguido"
+                        "Redirecionamento HTTP não é seguido",
+                        checkedAddress
                 );
             }
 
             return TcpCheckOutcome.failed(
                     latencyMs,
                     "Status HTTP recebido " + receivedStatus
-                            + ", esperado " + expectedStatus
+                            + ", esperado " + expectedStatus,
+                    checkedAddress
             );
         } catch (SocketTimeoutException exception) {
-            return TcpCheckOutcome.failed(elapsedMillis(startedAt), "Tempo limite excedido");
+            return TcpCheckOutcome.failed(elapsedMillis(startedAt), "Tempo limite excedido", checkedAddress);
         } catch (IOException | IllegalArgumentException exception) {
             return TcpCheckOutcome.failed(
                     elapsedMillis(startedAt),
-                    "Não foi possível conectar ao endereço"
+                    "Não foi possível conectar ao endereço",
+                    checkedAddress
             );
         }
     }

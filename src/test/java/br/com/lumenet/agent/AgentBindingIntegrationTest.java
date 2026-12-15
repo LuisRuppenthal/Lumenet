@@ -50,6 +50,33 @@ class AgentBindingIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Test
+    void pairingCodeIsSingleUseAndExpiresWithoutCreatingABinding() {
+        var code = service.createPairingCode(AppUserRole.ADMIN, "admin");
+        var binding = service.redeemPairingCode(code.code());
+        assertEquals(AgentBindingService.DEFAULT_SITE, binding.siteId());
+        assertThrows(AgentSecurityException.class, () -> service.redeemPairingCode(code.code()));
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM agent_binding_audit WHERE agent_id = ? AND actor = 'admin'",
+                Integer.class, binding.agentId()));
+
+        var expired = service.createPairingCode(AppUserRole.ADMIN, "admin");
+        jdbc.update("UPDATE agent_pairing_code SET expires_at_utc = CURRENT_TIMESTAMP - INTERVAL '1 second'");
+        assertThrows(AgentSecurityException.class, () -> service.redeemPairingCode(expired.code()));
+    }
+
+    @Test
+    void concurrentPairingConsumesCodeOnlyOnce() throws Exception {
+        var code = service.createPairingCode(AppUserRole.ADMIN, "admin");
+        CountDownLatch start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            Future<Boolean> first = executor.submit(() -> redeemOnce(start, code.code()));
+            Future<Boolean> second = executor.submit(() -> redeemOnce(start, code.code()));
+            start.countDown();
+            assertNotEquals(first.get(), second.get());
+        }
+    }
+
+    @Test
     void persistsRevocationRenewalAuditAndAtomicReplayProtection() throws Exception {
         var cidr = policy.addCidr("192.0.2.0/24", "admin");
         var binding = service.pair(AppUserRole.ADMIN, "admin");
@@ -100,6 +127,16 @@ class AgentBindingIntegrationTest {
                 "SELECT credential_hash FROM agent_binding WHERE id = ?", byte[].class, id);
         assertFalse(java.util.Arrays.equals(storedHash,
                 renewed.secret().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
+    private boolean redeemOnce(CountDownLatch start, String code) throws InterruptedException {
+        start.await();
+        try {
+            service.redeemPairingCode(code);
+            return true;
+        } catch (AgentSecurityException exception) {
+            return false;
+        }
     }
 
     private boolean acceptOnce(CountDownLatch start, UUID id, String secret, UUID site, UUID command)

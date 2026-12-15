@@ -1,6 +1,8 @@
 package br.com.lumenet.check;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketAddress;
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -32,9 +35,27 @@ class TcpCheckerTest {
                     checker.check("127.0.0.1", server.getLocalPort(), 1000);
 
             assertTrue(outcome.isSuccess());
+            assertEquals("127.0.0.1", outcome.checkedAddress());
             assertTrue(outcome.latencyMs() >= 0);
             assertTrue(outcome.errorMessage() == null);
         }
+    }
+
+    @Test
+    void recordsResolvedAddressRatherThanHostLabel() throws Exception {
+        InetAddress address = InetAddress.getByAddress(new byte[]{(byte) 192, 0, 2, 10});
+        AllowedTargetPolicy policy = mock(AllowedTargetPolicy.class);
+        var target = new AllowedTargetPolicy.TargetResolution(List.of(address), null);
+        when(policy.resolveTarget("device.example")).thenReturn(target);
+        when(policy.resolveTarget("192.0.2.10")).thenReturn(target);
+        TcpChecker checker = new TcpChecker(policy, () -> new Socket() {
+            @Override
+            public void connect(SocketAddress endpoint, int timeout) {
+                assertEquals(address, ((InetSocketAddress) endpoint).getAddress());
+            }
+        });
+
+        assertEquals("192.0.2.10", checker.check("device.example", 443, 1000).checkedAddress());
     }
 
     @Test
@@ -50,6 +71,7 @@ class TcpCheckerTest {
                 new TcpChecker(policy).check("127.0.0.1", closedPort, 1000);
 
         assertFalse(outcome.isSuccess());
+        assertEquals("127.0.0.1", outcome.checkedAddress());
         assertTrue(outcome.errorMessage().contains("conectar"));
     }
 
@@ -102,6 +124,7 @@ class TcpCheckerTest {
         assertFalse(outcome.isSuccess());
         assertTrue(outcome.errorMessage().contains("lista de CIDRs"));
         assertEquals(0, connections.get());
+        assertNull(outcome.checkedAddress());
         assertEquals(2, policyReads.get());
     }
 }
