@@ -1,7 +1,9 @@
 # Agente Windows: instalação e recuperação
 
-A T-56.2 entrega somente o processo e o serviço locais. Não há pareamento,
-comunicação com o servidor, sondagem ou coleta de evidências. Um candidato
+A comunicação HTTPS, o armazenamento DPAPI e o controle local por named pipe
+estão integrados, mas ainda precisam de validação ponta a ponta com o serviço
+real e uma sessão elevada antes do uso em produção. Não há sondagem ou coleta
+de evidências. Um candidato
 IPv4 não comprova conectividade, autorização ou identidade. O computador deve
 permanecer ligado; em VLANs, redes roteadas, Wi-Fi isolado ou Docker Desktop,
 não se deve presumir visibilidade de dispositivos. Sem evidência validada, a
@@ -12,7 +14,9 @@ permissões administrativas do roteador.
 ## Pré-requisitos e confiança
 
 - Windows x64, Windows PowerShell 5.1 e .NET Framework 4.8; o pacote inclui
-  runtime Java. A criação do pacote requer JDK 25 e compilador do .NET Framework.
+  runtime Java. A criação do pacote requer JDK 25, Maven e compilador do .NET
+  Framework. As bibliotecas Jackson já utilizadas pelo projeto são incluídas
+  no pacote do agente.
 - A instalação e a atualização exigem administrador local. O serviço executa
   sem privilégios administrativos como `NT SERVICE\LumenetAgent`, com acesso
   somente de leitura e execução aos arquivos do programa. O Windows gerencia
@@ -78,6 +82,64 @@ inventário aparecem no Visualizador de Eventos, em **Logs do Windows >
 Aplicativo**, origem `LumenetAgent`. Verifique também `Get-Service`:
 o serviço estar em execução não significa conexão com o servidor.
 
+## Configuração e pareamento em desenvolvimento
+
+Sem configuração, o agente preserva o inventário local e não se comunica.
+Quando disponível, a configuração fica em
+`%ProgramFiles%\LumenetAgent\agent.properties`, fora de `current`, em local
+gravável somente por administradores. As chaves são `server` (origem HTTPS
+sem caminho), `credentialDirectory` (diretório absoluto) e `commandPolling`
+(`false` por padrão). Caminhos nesse formato de arquivo devem duplicar cada
+barra invertida. O diretório de credenciais deve existir, ser privado e ter
+como proprietário a identidade do serviço; o conteúdo é protegido com DPAPI
+CurrentUser. Não grave segredos no arquivo de configuração.
+
+O instalador prepara `%ProgramFiles%\LumenetAgent\agent-data`, e o serviço
+cria e verifica o subdiretório privado `credential` na inicialização. Por
+exemplo, se o Windows estiver instalado em `C:`, um administrador pode criar
+`agent.properties` com o conteúdo abaixo, substituindo a origem HTTPS e
+ajustando o caminho caso `%ProgramFiles%` seja outro:
+
+```properties
+server=https://agente.exemplo.local:8443
+credentialDirectory=C:\\Program Files\\LumenetAgent\\agent-data\\credential
+commandPolling=false
+```
+
+Garanta que somente administradores possam alterar o arquivo e reinicie o
+serviço para carregar a configuração. A CA privada, quando usada, precisa
+ser confiável pelo runtime Java incluído no pacote; não há opção para ignorar
+certificados ou nomes.
+
+Com o canal habilitado no servidor de testes, um ADMIN autorizado solicita
+um código de pareamento ou renovação. Em um console local elevado, execute
+uma das operações:
+
+```powershell
+& "$env:ProgramFiles\LumenetAgent\current\AgentControl.exe" pair
+& "$env:ProgramFiles\LumenetAgent\current\AgentControl.exe" renew
+```
+
+Informe o código somente quando solicitado; a entrada é oculta e não aceita
+redirecionamento. Não coloque códigos ou credenciais em arquivos, argumentos,
+variáveis de ambiente ou logs. O pipe rejeita conexões remotas e o serviço
+autoriza somente administradores locais elevados. Antes de enviar o código,
+o cliente verifica se o processo dono do pipe é o serviço registrado no Windows.
+
+Confira o estado no servidor após a operação. Uma falha ou timeout pode
+ocorrer depois do consumo do código: não repita automaticamente. Investigue
+o vínculo e a auditoria; se a credencial tiver sido emitida ou renovada, mas
+não tiver sido salva, revogue o vínculo e faça novo pareamento. Os testes
+sintéticos não substituem a validação com o serviço real sob
+`NT SERVICE\LumenetAgent`, DPAPI e uma sessão elevada. Não habilite o canal
+em produção antes dessa validação e da conclusão dos controles pendentes.
+
+Uma vez pareado e configurado, o agente envia inventário autenticado a cada
+60 segundos e tenta novamente após falhas. A opção `commandPolling=true`
+destina-se somente a testes sintéticos com o endpoint de comandos habilitado:
+o agente informa indisponibilidade e nunca executa coleta. Proteção persistente
+contra repetição no agente continua pendente antes de qualquer execução.
+
 ## Atualizar e recuperar
 
 Valide a origem e a impressão do novo publicador antes de atualizar. Com os
@@ -110,5 +172,5 @@ marcado para exclusão, feche consoles de gerenciamento e aguarde a remoção
 antes de prosseguir. Preserve dados de credenciais futuras; se houver
 reinstalação não confiável, revogue o vínculo antes de parear novamente.
 
-O pareamento e a comunicação segura pertencem à T-56.3; a validação real dos
+O pareamento local e a comunicação segura pertencem à T-56.3; a validação real dos
 estados de rede e de Docker Desktop pertence à T-56.7.

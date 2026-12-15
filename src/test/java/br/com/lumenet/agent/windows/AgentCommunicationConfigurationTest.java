@@ -1,0 +1,36 @@
+package br.com.lumenet.agent.windows;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+class AgentCommunicationConfigurationTest {
+    @TempDir Path directory;
+
+    @Test
+    void acceptsOnlyExplicitHttpsAndExistingAbsoluteCredentialDirectory() throws Exception {
+        Path config = directory.resolve("agent.properties");
+        assertNull(AgentCommunicationConfiguration.load(config));
+        String path = directory.toAbsolutePath().toString().replace("\\", "\\\\");
+        Files.writeString(config, "server=https://localhost:8443\ncredentialDirectory=" + path + "\n");
+        var configuration = AgentCommunicationConfiguration.load(config);
+        assertFalse(configuration.pollCommands());
+        assertFalse(configuration.client().report(() -> { throw new AssertionError("agente não pareado"); }));
+
+        Files.writeString(config, "server=http://localhost\ncredentialDirectory=" + path + "\n");
+        assertThrows(IOException.class, () -> AgentCommunicationConfiguration.load(config));
+        Files.writeString(config, "server=https://localhost\ncredentialDirectory=" + path + "\nunknown=value\n");
+        assertThrows(IOException.class, () -> AgentCommunicationConfiguration.load(config));
+        Files.writeString(config, "server=https://localhost\ncredentialDirectory=" + path + "\ncommandPolling=sim\n");
+        assertThrows(IOException.class, () -> AgentCommunicationConfiguration.load(config));
+        Files.writeString(config, "server=https://localhost\ncredentialDirectory=relative\n");
+        assertThrows(IOException.class, () -> AgentCommunicationConfiguration.load(config));
+    }
+}

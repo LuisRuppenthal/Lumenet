@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class WindowsAgentApplicationTest {
     private final ByteArrayOutputStream output = new ByteArrayOutputStream();
@@ -74,5 +76,21 @@ class WindowsAgentApplicationTest {
         assertEquals(1, WindowsAgentApplication.run(new String[0], "Linux",
                 inventory, () -> true, out, err));
         assertEquals(0, calls.get());
+    }
+
+    @Test
+    void retriesCommunicationWithoutLoggingSecretsOrPretendingConnectivity() throws Exception {
+        AgentChannelClient client = mock(AgentChannelClient.class);
+        when(client.report(org.mockito.ArgumentMatchers.any()))
+                .thenThrow(new java.io.IOException("segredo sintético"))
+                .thenReturn(true);
+        AtomicInteger waits = new AtomicInteger();
+        int result = WindowsAgentApplication.run(new String[0], "Windows 11", () -> report,
+                () -> waits.incrementAndGet() == 2,
+                new WindowsAgentApplication.Communication(client, false), out, err);
+        assertEquals(0, result);
+        assertTrue(error.toString(StandardCharsets.UTF_8).contains("nova tentativa"));
+        assertTrue(!error.toString(StandardCharsets.UTF_8).contains("segredo sintético"));
+        assertTrue(output.toString(StandardCharsets.UTF_8).contains("identidade não verificadas"));
     }
 }

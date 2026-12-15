@@ -23,6 +23,8 @@ public class JwtAuthorizationFilter implements Filter {
     private static final String LOGIN_PATH = "/api/auth/login";
     public static final String AUTHENTICATED_USERNAME_ATTRIBUTE =
             "br.com.lumenet.authenticatedUsername";
+    public static final String AUTHENTICATED_ROLE_ATTRIBUTE =
+            "br.com.lumenet.authenticatedRole";
 
     private final JwtTokenService jwtTokenService;
     private final ObjectMapper objectMapper;
@@ -62,6 +64,7 @@ public class JwtAuthorizationFilter implements Filter {
                 AUTHENTICATED_USERNAME_ATTRIBUTE,
                 identity.get().username()
         );
+        httpRequest.setAttribute(AUTHENTICATED_ROLE_ATTRIBUTE, identity.get().role());
 
         if (requiresAdmin(httpRequest.getMethod(), path)
                 && identity.get().role() != AppUserRole.ADMIN) {
@@ -89,7 +92,9 @@ public class JwtAuthorizationFilter implements Filter {
     private boolean requiresAdmin(String method, String path) {
         boolean targetPolicyRoute = "/api/admin/target-cidrs".equals(path)
                 || path.startsWith("/api/admin/target-cidrs/");
-        return targetPolicyRoute
+        boolean agentAdminRoute = "/api/admin/agents".equals(path)
+                || path.startsWith("/api/admin/agents/");
+        return targetPolicyRoute || agentAdminRoute
                 || !("GET".equals(method) || "HEAD".equals(method) || "OPTIONS".equals(method));
     }
 

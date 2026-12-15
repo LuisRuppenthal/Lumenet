@@ -20,6 +20,7 @@ import jakarta.persistence.PersistenceContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -84,7 +85,11 @@ public class AgentBindingService {
         if (codes.isEmpty() || !clock.instant().isBefore(codes.getFirst().expiresAt())) {
             throw new AgentSecurityException("Código de pareamento inválido ou expirado");
         }
-        return createBinding(codes.getFirst().actor());
+        IssuedCredential issued = createBinding(codes.getFirst().actor());
+        if (!clock.instant().isBefore(codes.getFirst().expiresAt())) {
+            throw new AgentSecurityException("Código de pareamento inválido ou expirado");
+        }
+        return issued;
     }
 
     private IssuedCredential createBinding(String actor) {
@@ -121,6 +126,55 @@ public class AgentBindingService {
     }
 
     @Transactional
+    public PairingCode createRenewalCode(UUID agentId, AppUserRole role, String actor) {
+        requireAdmin(role, actor);
+        AgentAuthorization.Binding binding = lockBinding(agentId);
+        if (binding == null || !DEFAULT_SITE.equals(binding.siteId()) || binding.revokedAt() != null) {
+            throw new AgentSecurityException("Agente desconhecido ou revogado");
+        }
+        String code = newSecret();
+        Instant expires = clock.instant().plus(PAIRING_LIFETIME);
+        jdbc.update("DELETE FROM agent_renewal_code WHERE agent_id = ?", agentId);
+        jdbc.update("""
+                INSERT INTO agent_renewal_code
+                    (code_hash, agent_id, site_id, credential_hash, actor, expires_at_utc)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """, hash(code), agentId, binding.siteId(), binding.credentialHash(), actor,
+                java.sql.Timestamp.from(expires));
+        return new PairingCode(code, expires);
+    }
+
+    @Transactional
+    public IssuedCredential redeemRenewalCode(UUID agentId, UUID siteId, String credential, String code) {
+        if (agentId == null || !DEFAULT_SITE.equals(siteId)
+                || credential == null || !credential.matches("[A-Za-z0-9_-]{43}")
+                || code == null || !code.matches("[A-Za-z0-9_-]{43}")) {
+            throw new AgentSecurityException("Código ou credencial de agente inválida");
+        }
+        AgentAuthorization.Binding binding = lockBinding(agentId);
+        if (binding == null || binding.revokedAt() != null || !siteId.equals(binding.siteId())
+                || !MessageDigest.isEqual(binding.credentialHash(), hash(credential))) {
+            throw new AgentSecurityException("Código ou credencial de agente inválida");
+        }
+        List<RenewalRecord> codes = jdbc.query("""
+                DELETE FROM agent_renewal_code
+                WHERE code_hash = ? AND agent_id = ? AND site_id = ? AND expires_at_utc > ?
+                RETURNING actor, credential_hash, expires_at_utc
+                """, (rs, row) -> new RenewalRecord(rs.getString("actor"), rs.getBytes("credential_hash"),
+                rs.getTimestamp("expires_at_utc").toInstant()), hash(code), agentId, siteId,
+                java.sql.Timestamp.from(clock.instant()));
+        if (codes.isEmpty() || !clock.instant().isBefore(codes.getFirst().expiresAt())
+                || !MessageDigest.isEqual(binding.credentialHash(), codes.getFirst().credentialHash())) {
+            throw new AgentSecurityException("Código ou credencial de agente inválida");
+        }
+        IssuedCredential renewed = renew(agentId, AppUserRole.ADMIN, codes.getFirst().actor());
+        if (!clock.instant().isBefore(codes.getFirst().expiresAt())) {
+            throw new AgentSecurityException("Código ou credencial de agente inválida");
+        }
+        return renewed;
+    }
+
+    @Transactional
     public void revoke(UUID agentId, AppUserRole role, String actor) {
         requireAdmin(role, actor);
         AgentAuthorization.Binding binding = lockBinding(agentId);
@@ -131,6 +185,17 @@ public class AgentBindingService {
         jdbc.update("UPDATE agent_binding SET revoked_at_utc = ? WHERE id = ?",
                 java.sql.Timestamp.from(now), agentId);
         audit(agentId, "REVOKE", actor, now);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    AgentAuthorization.Binding lockAuthenticated(UUID agentId, UUID siteId, String credential) {
+        if (agentId == null || !DEFAULT_SITE.equals(siteId)
+                || credential == null || !credential.matches("[A-Za-z0-9_-]{43}")) {
+            throw new AgentSecurityException("Agente ou credencial inválida, expirada ou não autorizada");
+        }
+        AgentAuthorization.Binding binding = lockBinding(agentId);
+        AgentAuthorization.requireValidBinding(binding, hash(credential), siteId, clock.instant());
+        return binding;
     }
 
     @Transactional
@@ -250,7 +315,8 @@ public class AgentBindingService {
         return commands.isEmpty() ? null : commands.getFirst();
     }
 
-    private AllowedTargetPolicy lockPolicy() {
+    @Transactional(propagation = Propagation.MANDATORY)
+    AllowedTargetPolicy lockPolicy() {
         List<String> cidrs = jdbc.query("SELECT cidr FROM allowed_target_cidr FOR SHARE",
                 (rs, row) -> rs.getString("cidr"));
         // Agent operations never inherit the development loopback exception.
@@ -340,6 +406,9 @@ public class AgentBindingService {
     }
 
     private record PairingRecord(String actor, Instant expiresAt) {
+    }
+
+    private record RenewalRecord(String actor, byte[] credentialHash, Instant expiresAt) {
     }
 
     private record EvidenceCommand(AgentAuthorization.Command authorization, AgentEvidenceEnvelope.Issued issued,

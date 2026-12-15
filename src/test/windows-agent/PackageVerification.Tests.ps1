@@ -29,6 +29,7 @@ $source = Join-Path $Directory 'source'
 New-Item -ItemType Directory -Path $source | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $source 'LumenetAgent\app') -Force | Out-Null
 [IO.File]::WriteAllText((Join-Path $source 'AgentService.exe'), 'service')
+[IO.File]::WriteAllText((Join-Path $source 'AgentControl.exe'), 'control')
 [IO.File]::WriteAllText((Join-Path $source 'LumenetAgent\LumenetAgent.exe'), 'launcher')
 [IO.File]::WriteAllText((Join-Path $source 'LumenetAgent\app\agent.jar'), 'jar')
 Compress-Archive -Path (Join-Path $source '*') -DestinationPath $package
@@ -62,6 +63,18 @@ if (-not (Test-Path -LiteralPath (Join-Path $destination 'AgentService.exe'))) {
     throw 'Pacote válido não foi extraído.'
 }
 Assert-Fails { Expand-VerifiedAgentArchive $verified $destination }
+
+$missingStream = New-Object IO.MemoryStream
+$missingZip = New-Object IO.Compression.ZipArchive -ArgumentList $missingStream, ([IO.Compression.ZipArchiveMode]::Create), $true
+try {
+    foreach ($name in @('AgentService.exe', 'LumenetAgent/LumenetAgent.exe', 'LumenetAgent/app/agent.jar')) {
+        $missingZip.CreateEntry($name) | Out-Null
+    }
+} finally { $missingZip.Dispose() }
+$missingDestination = Join-Path $Directory 'missing-control'
+New-Item -ItemType Directory -Path $missingDestination | Out-Null
+Assert-Fails { Expand-VerifiedAgentArchive $missingStream.ToArray() $missingDestination }
+$missingStream.Dispose()
 
 $badStream = New-Object IO.MemoryStream
 $badZip = New-Object IO.Compression.ZipArchive -ArgumentList $badStream, ([IO.Compression.ZipArchiveMode]::Create), $true

@@ -20,6 +20,7 @@ $current = Join-Path $root 'current'
 $staging = Join-Path $root 'staging'
 $backup = Join-Path $root 'backup'
 $failed = Join-Path $root 'failed'
+$data = Join-Path $root 'agent-data'
 $image = Join-Path $current 'AgentService.exe'
 $service = Get-CimInstance Win32_Service -Filter "Name='LumenetAgent'"
 
@@ -34,7 +35,7 @@ if ($Update) {
 } elseif ($service -or (Test-Path -LiteralPath $root)) {
     throw 'Já existe um serviço ou diretório LumenetAgent; instalação recusada.'
 }
-foreach ($path in @($root, $current, $staging, $backup, $failed)) {
+foreach ($path in @($root, $current, $staging, $backup, $failed, $data)) {
     if (Test-Path -LiteralPath $path) {
         $item = Get-Item -LiteralPath $path -Force
         if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
@@ -81,8 +82,25 @@ function Get-AgentServiceSid {
     return $account.Translate([Security.Principal.SecurityIdentifier])
 }
 
+function Set-AgentDataPermissions([string] $Directory, [Security.Principal.SecurityIdentifier] $ServiceSid) {
+    $adminSid = New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-544'
+    $systemSid = New-Object Security.Principal.SecurityIdentifier 'S-1-5-18'
+    $acl = New-Object Security.AccessControl.DirectorySecurity
+    $acl.SetOwner($adminSid)
+    $acl.SetAccessRuleProtection($true, $false)
+    $inherit = [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+    foreach ($sid in @($adminSid, $systemSid, $ServiceSid)) {
+        $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule(
+            $sid, [Security.AccessControl.FileSystemRights]::FullControl, $inherit,
+            [Security.AccessControl.PropagationFlags]::None, [Security.AccessControl.AccessControlType]::Allow)))
+    }
+    Set-Acl -LiteralPath $Directory -AclObject $acl
+}
+
 if ($Update) {
     Set-AgentPermissions $root (Get-AgentServiceSid)
+    [IO.Directory]::CreateDirectory($data) | Out-Null
+    Set-AgentDataPermissions $data (Get-AgentServiceSid)
 } else {
     Set-AgentPermissions $root $null
 }
@@ -106,6 +124,8 @@ if (-not $Update) {
     }
     if ($result.ReturnValue -ne 0) { throw "Falha ao criar o serviço: código $($result.ReturnValue)." }
     Set-AgentPermissions $root (Get-AgentServiceSid)
+    [IO.Directory]::CreateDirectory($data) | Out-Null
+    Set-AgentDataPermissions $data (Get-AgentServiceSid)
     Start-Service -Name LumenetAgent
     (Get-Service -Name LumenetAgent).WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
     Write-Output 'Serviço instalado e iniciado.'

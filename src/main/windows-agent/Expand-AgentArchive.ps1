@@ -34,7 +34,7 @@ try {
         $files++
         if ($total -gt 536870912 -or $files -gt 10000) { throw 'O pacote excede os limites de extração.' }
     }
-    foreach ($required in @('AgentService.exe', 'LumenetAgent/LumenetAgent.exe', 'LumenetAgent/app/agent.jar')) {
+    foreach ($required in @('AgentService.exe', 'AgentControl.exe', 'LumenetAgent/LumenetAgent.exe', 'LumenetAgent/app/agent.jar')) {
         if (-not $names.Contains($required)) { throw "Arquivo obrigatório ausente: $required" }
     }
     foreach ($entry in $archive.Entries) {

@@ -21,6 +21,26 @@ class AgentAuthorizationTest {
                     NOW.plusSeconds(30), null);
 
     @Test
+    void authenticatesBindingWithoutCommandOnlyWhenCurrentAndMatching() {
+        assertDoesNotThrow(() -> AgentAuthorization.requireValidBinding(BINDING, HASH, SITE, NOW));
+        assertThrows(AgentSecurityException.class,
+                () -> AgentAuthorization.requireValidBinding(null, HASH, SITE, NOW));
+        assertThrows(AgentSecurityException.class,
+                () -> AgentAuthorization.requireValidBinding(BINDING, new byte[]{9}, SITE, NOW));
+        assertThrows(AgentSecurityException.class,
+                () -> AgentAuthorization.requireValidBinding(BINDING, null, SITE, NOW));
+        assertThrows(AgentSecurityException.class,
+                () -> AgentAuthorization.requireValidBinding(BINDING, HASH, UUID.randomUUID(), NOW));
+        assertThrows(AgentSecurityException.class,
+                () -> AgentAuthorization.requireValidBinding(
+                        new AgentAuthorization.Binding(AGENT, SITE, HASH, NOW, null), HASH, SITE, NOW));
+        assertThrows(AgentSecurityException.class,
+                () -> AgentAuthorization.requireValidBinding(
+                        new AgentAuthorization.Binding(AGENT, SITE, HASH, NOW.plusSeconds(60), NOW),
+                        HASH, SITE, NOW));
+    }
+
+    @Test
     void acceptsOnlyCurrentMatchingBindingAndCommand() {
         assertDoesNotThrow(() -> AgentAuthorization.requireValid(BINDING, HASH, SITE, COMMAND, NOW));
         assertRejected(null, HASH, SITE, COMMAND, NOW);
