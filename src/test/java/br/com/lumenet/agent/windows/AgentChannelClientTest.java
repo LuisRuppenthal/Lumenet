@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.EnumSet;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -148,10 +149,90 @@ class AgentChannelClientTest {
     }
 
     @Test
+    void refusesReplayAfterLostResponseRestartAndCredentialRenewal() throws Exception {
+        store.data = binding(AGENT, SITE, SECRET);
+        AtomicInteger failures = new AtomicInteger();
+        AgentChannelClient.Requester requester = (path, data, secret) -> switch (path) {
+            case "/agent-channel/commands/next" -> ok(command(AGENT, NOW.plusSeconds(29)));
+            case "/agent-channel/commands/failure" -> {
+                failures.incrementAndGet();
+                throw new IOException("Resposta perdida");
+            }
+            case "/agent-channel/renew" -> ok(binding(AGENT, SITE, NEXT_SECRET));
+            default -> throw new AssertionError(path);
+        };
+        assertThrows(IOException.class, client(requester)::rejectNextCommand);
+        var restarted = client(requester);
+        assertThrows(IOException.class, restarted::rejectNextCommand);
+        restarted.renew(CODE);
+        assertThrows(IOException.class, client(requester)::rejectNextCommand);
+        assertEquals(1, failures.get());
+    }
+
+    @Test
+    void doesNotRespondWhenReplayStateCannotBePersisted() {
+        store.data = binding(AGENT, SITE, SECRET);
+        var failing = new AgentChannelClient.Store() {
+            @Override public byte[] load() { return store.load(); }
+            @Override public void store(byte[] data) throws IOException { throw new IOException("Disco indisponível"); }
+            @Override public <T> T withLock(AgentChannelClient.LockedOperation<T> operation)
+                    throws IOException, InterruptedException { return operation.run(); }
+        };
+        AtomicInteger failures = new AtomicInteger();
+        var client = new AgentChannelClient(failing, (path, data, secret) -> {
+            if (path.equals("/agent-channel/commands/failure")) {
+                failures.incrementAndGet();
+                return empty();
+            }
+            return ok(command(AGENT, NOW.plusSeconds(29)));
+        }, clock);
+        assertThrows(IOException.class, client::rejectNextCommand);
+        assertEquals(0, failures.get());
+    }
+
+    @Test
+    void rejectsClockRollbackAndDoesNotEvictUnexpiredCommands() throws Exception {
+        store.data = binding(AGENT, SITE, SECRET);
+        AtomicInteger requests = new AtomicInteger();
+        AgentChannelClient.Requester requester = (path, data, secret) -> {
+            if (path.equals("/agent-channel/commands/failure")) return empty();
+            return ok(command(UUID.randomUUID(), NOW.minusSeconds(1), NOW.plusSeconds(29)));
+        };
+        var client = client(requester);
+        for (int i = 0; i < 8; i++) assertTrue(client.rejectNextCommand());
+        assertTrue(store.data.length <= 1024);
+        assertThrows(IOException.class, client::rejectNextCommand);
+
+        var rollback = new AgentChannelClient(store, (path, data, secret) -> {
+            requests.incrementAndGet();
+            return ok(command(UUID.randomUUID(), NOW.minusSeconds(1), NOW.plusSeconds(29)));
+        }, Clock.fixed(NOW.minusMillis(500), ZoneOffset.UTC));
+        assertThrows(IOException.class, rollback::rejectNextCommand);
+        assertEquals(1, requests.get());
+
+        Instant later = NOW.plusSeconds(30);
+        var afterExpiry = new AgentChannelClient(store, (path, data, secret) ->
+                path.equals("/agent-channel/commands/next")
+                        ? ok(command(UUID.randomUUID(), later, later.plusSeconds(30))) : empty(),
+                Clock.fixed(later, ZoneOffset.UTC));
+        assertTrue(afterExpiry.rejectNextCommand());
+    }
+
+    @Test
+    void refusesCorruptedReplayState() {
+        store.data = new String(binding(AGENT, SITE, SECRET), StandardCharsets.UTF_8)
+                .replace("}", ",\"consumed\":null,\"replayClock\":null}").getBytes(StandardCharsets.UTF_8);
+        var client = client((path, data, secret) -> { throw new AssertionError("Requisição inesperada"); });
+        assertThrows(IOException.class, client::rejectNextCommand);
+    }
+
+    @Test
     void failedSecureStorageDoesNotReportPairingSuccess() {
         var failing = new AgentChannelClient.Store() {
             @Override public byte[] load() { return null; }
             @Override public void store(byte[] data) throws IOException { throw new IOException("falha sintética"); }
+            @Override public <T> T withLock(AgentChannelClient.LockedOperation<T> operation)
+                    throws IOException, InterruptedException { return operation.run(); }
         };
         var client = new AgentChannelClient(failing, (path, data, secret) -> ok(binding(AGENT, SITE, SECRET)), clock);
         var exception = assertThrows(IOException.class, () -> client.pair(CODE));
@@ -170,32 +251,111 @@ class AgentChannelClientTest {
     @Test
     @EnabledOnOs(OS.WINDOWS)
     void persistsTheBindingWithDpapiAndReloadsItForCommunication(@TempDir Path directory) throws Exception {
-        var view = Files.getFileAttributeView(directory, AclFileAttributeView.class);
-        view.setAcl(List.of(AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(view.getOwner())
-                .setPermissions(EnumSet.allOf(AclEntryPermission.class))
-                .setFlags(AclEntryFlag.FILE_INHERIT, AclEntryFlag.DIRECTORY_INHERIT).build()));
+        makePrivate(directory);
         var protectedStore = new WindowsCredentialStore(directory);
         AgentChannelClient.Store actual = new AgentChannelClient.Store() {
             @Override public byte[] load() throws IOException, InterruptedException {
                 return Files.notExists(directory.resolve("credential.bin")) ? null : protectedStore.load();
             }
             @Override public void store(byte[] data) throws IOException, InterruptedException {
-                protectedStore.store(data);
+                AgentCommunicationConfiguration.persistCredential(directory, () -> {
+                    protectedStore.store(data);
+                    return null;
+                });
+            }
+            @Override public <T> T withLock(AgentChannelClient.LockedOperation<T> operation)
+                    throws IOException, InterruptedException {
+                return AgentCommunicationConfiguration.withCredentialLock(directory, operation);
             }
         };
-        var client = new AgentChannelClient(actual, (path, data, secret) -> switch (path) {
+        AgentChannelClient.Requester requester = (path, data, secret) -> switch (path) {
             case "/agent-channel/pair" -> ok(binding(AGENT, SITE, SECRET));
             case "/agent-channel/status/challenge" -> {
                 assertEquals(SECRET, secret);
                 yield ok(challenge(AGENT, SITE));
             }
             case "/agent-channel/status/inventory" -> empty();
+            case "/agent-channel/commands/next" -> ok(command(AGENT, NOW.plusSeconds(29)));
+            case "/agent-channel/commands/failure" -> empty();
             default -> throw new AssertionError("Requisição inesperada");
-        }, clock);
+        };
+        var client = new AgentChannelClient(actual, requester, clock);
         client.pair(CODE);
         assertFalse(new String(Files.readAllBytes(directory.resolve("credential.bin")),
                 StandardCharsets.ISO_8859_1).contains(SECRET));
         assertTrue(client.report(AgentChannelClientTest::inventory));
+        assertTrue(client.rejectNextCommand());
+        assertThrows(IOException.class, new AgentChannelClient(actual, requester, clock)::rejectNextCommand);
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void refusesReplayInANewProcessWithDpapi(@TempDir Path directory) throws Exception {
+        makePrivate(directory);
+        new WindowsCredentialStore(directory).store(binding(AGENT, SITE, SECRET));
+        AgentCommunicationConfiguration.withCredentialLock(directory, () -> {
+            runReplayProcess(directory, 1);
+            return null;
+        });
+        runReplayProcess(directory, 0);
+        runReplayProcess(directory, 2);
+    }
+
+    private static void makePrivate(Path directory) throws IOException {
+        var view = Files.getFileAttributeView(directory, AclFileAttributeView.class);
+        view.setAcl(List.of(AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(view.getOwner())
+                .setPermissions(EnumSet.allOf(AclEntryPermission.class))
+                .setFlags(AclEntryFlag.FILE_INHERIT, AclEntryFlag.DIRECTORY_INHERIT).build()));
+    }
+
+    private static void runReplayProcess(Path directory, int expected) throws IOException, InterruptedException {
+        Path java = Path.of(System.getProperty("java.home"), "bin", "java.exe");
+        Process process = new ProcessBuilder(java.toString(), "-cp", System.getProperty("java.class.path"),
+                ReplayProcess.class.getName(), directory.toString(), AGENT.toString(), SITE.toString(),
+                COMMAND.toString()).redirectErrorStream(true).start();
+        try {
+            assertTrue(process.waitFor(60, TimeUnit.SECONDS), "Processo de teste não terminou");
+            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            assertEquals(expected, process.exitValue(), output);
+        } finally {
+            if (process.isAlive()) process.destroyForcibly();
+        }
+    }
+
+    public static final class ReplayProcess {
+        public static void main(String[] args) throws Exception {
+            Path directory = Path.of(args[0]);
+            var protectedStore = new WindowsCredentialStore(directory);
+            AgentChannelClient.Store actual = new AgentChannelClient.Store() {
+                @Override public byte[] load() throws IOException, InterruptedException {
+                    return protectedStore.load();
+                }
+                @Override public void store(byte[] data) throws IOException, InterruptedException {
+                    AgentCommunicationConfiguration.persistCredential(directory, () -> {
+                        protectedStore.store(data);
+                        return null;
+                    });
+                }
+                @Override public <T> T withLock(AgentChannelClient.LockedOperation<T> operation)
+                        throws IOException, InterruptedException {
+                    return AgentCommunicationConfiguration.withCredentialLock(directory, operation);
+                }
+            };
+            byte[] command = ("{\"type\":\"IDENTITY_EVIDENCE\",\"commandId\":\"" + args[3]
+                    + "\",\"checkId\":\"" + UUID.randomUUID() + "\",\"agentId\":\"" + args[1]
+                    + "\",\"siteId\":\"" + args[2] + "\",\"targetCidr\":\"192.0.2.0/24\","
+                    + "\"address\":\"192.0.2.1\",\"issuedAt\":\"" + NOW.minusSeconds(1)
+                    + "\",\"expiresAt\":\"" + NOW.plusSeconds(29) + "\"}").getBytes(StandardCharsets.UTF_8);
+            var client = new AgentChannelClient(actual, (path, data, secret) ->
+                    path.equals("/agent-channel/commands/next") ? ok(command) : empty(),
+                    Clock.fixed(NOW, ZoneOffset.UTC));
+            try {
+                client.rejectNextCommand();
+            } catch (IOException exception) {
+                if (!exception.getMessage().contains("repetido")) throw exception;
+                System.exit(2);
+            }
+        }
     }
 
     private AgentChannelClient client(AgentChannelClient.Requester requester) {
@@ -222,10 +382,18 @@ class AgentChannelClientTest {
     }
 
     private static byte[] command(UUID agent, Instant expires) {
-        return ("{\"type\":\"IDENTITY_EVIDENCE\",\"commandId\":\"" + COMMAND + "\",\"checkId\":\""
+        return command(COMMAND, agent, NOW.minusSeconds(1), expires);
+    }
+
+    private static byte[] command(UUID command, Instant issued, Instant expires) {
+        return command(command, AGENT, issued, expires);
+    }
+
+    private static byte[] command(UUID command, UUID agent, Instant issued, Instant expires) {
+        return ("{\"type\":\"IDENTITY_EVIDENCE\",\"commandId\":\"" + command + "\",\"checkId\":\""
                 + UUID.randomUUID() + "\",\"agentId\":\"" + agent + "\",\"siteId\":\"" + SITE
                 + "\",\"targetCidr\":\"192.0.2.0/24\",\"address\":\"192.0.2.1\",\"issuedAt\":\""
-                + NOW.minusSeconds(1) + "\",\"expiresAt\":\"" + expires + "\"}").getBytes(StandardCharsets.UTF_8);
+                + issued + "\",\"expiresAt\":\"" + expires + "\"}").getBytes(StandardCharsets.UTF_8);
     }
 
     private static WindowsAgentStatus.Report inventory() {
@@ -239,6 +407,10 @@ class AgentChannelClientTest {
         @Override public void store(byte[] value) {
             data = value.clone();
             lastInput = value;
+        }
+        @Override public synchronized <T> T withLock(AgentChannelClient.LockedOperation<T> operation)
+                throws IOException, InterruptedException {
+            return operation.run();
         }
     }
 }

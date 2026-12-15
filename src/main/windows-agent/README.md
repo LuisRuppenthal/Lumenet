@@ -137,8 +137,20 @@ em produção antes dessa validação e da conclusão dos controles pendentes.
 Uma vez pareado e configurado, o agente envia inventário autenticado a cada
 60 segundos e tenta novamente após falhas. A opção `commandPolling=true`
 destina-se somente a testes sintéticos com o endpoint de comandos habilitado:
-o agente informa indisponibilidade e nunca executa coleta. Proteção persistente
-contra repetição no agente continua pendente antes de qualquer execução.
+o agente informa indisponibilidade e nunca executa coleta. Antes de responder,
+ele registra o identificador do comando junto à credencial protegida por DPAPI.
+Repetições são recusadas mesmo após reinício ou renovação; falha na gravação
+impede o processamento. São mantidos até oito comandos ainda válidos;
+ao atingir esse limite, novos comandos são recusados até haver espaço.
+Se o relógio retroceder, comandos são suspensos até alcançar o último horário
+registrado. Não restaure uma versão antiga da credencial, pois isso também
+restauraria o histórico de comandos; em recuperação não confiável, revogue
+o vínculo e faça novo pareamento. Uma gravação inconclusiva deixa
+`credential.pending` e bloqueia novas operações de vínculo e comandos.
+Nesse caso, pare o serviço, confirme o encerramento dos processos de
+armazenamento, revogue o vínculo no servidor e faça uma recuperação segura da
+instalação antes de parear novamente; não apague a marca enquanto uma gravação
+puder estar em andamento.
 
 ## Atualizar e recuperar
 

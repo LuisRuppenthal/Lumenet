@@ -6,6 +6,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -22,6 +24,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
  */
 public final class AgentChannelClient {
     private static final Duration MAX_COMMAND_LIFETIME = Duration.ofSeconds(30);
+    private static final int MAX_RECORDED_COMMANDS = 8;
     private static final ObjectMapper JSON = new ObjectMapper()
             .registerModule(new JavaTimeModule())
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
@@ -44,23 +47,30 @@ public final class AgentChannelClient {
 
     public synchronized void pair(String code) throws IOException, InterruptedException {
         requireCode(code);
-        if (load() != null) {
-            throw new IOException("Já existe uma credencial protegida; revogue-a antes de parear novamente");
-        }
-        var response = send("/agent-channel/pair", new PairRequest(code), null, 200);
-        Binding binding = parseBinding(response, null);
-        requireNewBinding(binding);
-        save(binding);
+        store.withLock(() -> {
+            if (load() != null) {
+                throw new IOException("Já existe uma credencial protegida; revogue-a antes de parear novamente");
+            }
+            var response = send("/agent-channel/pair", new PairRequest(code), null, 200);
+            Binding binding = parseBinding(response, null, false);
+            requireNewBinding(binding);
+            save(binding);
+            return null;
+        });
     }
 
     public synchronized void renew(String code) throws IOException, InterruptedException {
         requireCode(code);
-        Binding previous = requireBinding();
-        var response = send("/agent-channel/renew",
-                new RenewalRequest(previous.agentId(), previous.siteId(), code), previous.secret(), 200);
-        Binding renewed = parseBinding(response, previous);
-        requireNewBinding(renewed);
-        save(renewed);
+        store.withLock(() -> {
+            Binding previous = requireBinding();
+            var response = send("/agent-channel/renew",
+                    new RenewalRequest(previous.agentId(), previous.siteId(), code), previous.secret(), 200);
+            Binding renewed = parseBinding(response, previous, false);
+            requireNewBinding(renewed);
+            save(new Binding(renewed.agentId(), renewed.siteId(), renewed.secret(), renewed.expiresAt(),
+                    previous.replayClock(), previous.consumed()));
+            return null;
+        });
     }
 
     public synchronized boolean report(Inventory inventory) throws IOException, InterruptedException {
@@ -90,6 +100,10 @@ public final class AgentChannelClient {
     }
 
     public synchronized boolean rejectNextCommand() throws IOException, InterruptedException {
+        return store.withLock(this::rejectNextCommandLocked);
+    }
+
+    private boolean rejectNextCommandLocked() throws IOException, InterruptedException {
         Binding binding = requireBinding();
         AgentSecureTransport.Response response = request("/agent-channel/commands/next",
                 new Identity(binding.agentId(), binding.siteId()), binding.secret());
@@ -116,6 +130,20 @@ public final class AgentChannelClient {
                 || now.isBefore(issued) || !now.isBefore(expires)) {
             throw invalidResponse();
         }
+        if (binding.replayClock() != null && now.isBefore(binding.replayClock())) {
+            throw new IOException("Relógio do agente retrocedeu; comandos suspensos");
+        }
+        Map<UUID, Instant> consumed = new LinkedHashMap<>(binding.consumed());
+        consumed.entrySet().removeIf(entry -> !now.isBefore(entry.getValue()));
+        if (consumed.containsKey(commandId)) {
+            throw new IOException("Comando repetido recusado");
+        }
+        if (consumed.size() >= MAX_RECORDED_COMMANDS) {
+            throw new IOException("Limite de comandos protegidos atingido; comando recusado");
+        }
+        consumed.put(commandId, expires);
+        save(new Binding(binding.agentId(), binding.siteId(), binding.secret(), binding.expiresAt(), now, consumed),
+                "Não foi possível registrar o comando; operação recusada");
         send("/agent-channel/commands/failure",
                 new Failure(binding.agentId(), binding.siteId(), commandId, expires, "UNAVAILABLE"),
                 binding.secret(), 204);
@@ -135,7 +163,7 @@ public final class AgentChannelClient {
         if (data == null) {
             return null;
         }
-        return parseBinding(data, null);
+        return parseBinding(data, null, true);
     }
 
     private void requireNewBinding(Binding binding) throws IOException {
@@ -145,17 +173,21 @@ public final class AgentChannelClient {
     }
 
     private void save(Binding binding) throws IOException, InterruptedException {
+        save(binding, "Não foi possível salvar o vínculo; revogue-o e refaça o pareamento");
+    }
+
+    private void save(Binding binding, String failure) throws IOException, InterruptedException {
         byte[] data = JSON.writeValueAsBytes(binding);
         try {
             store.store(data);
-        } catch (IOException exception) {
-            throw new IOException("Não foi possível salvar o vínculo; revogue-o e refaça o pareamento", exception);
+        } catch (IOException | IllegalArgumentException exception) {
+            throw new IOException(failure, exception);
         } finally {
             Arrays.fill(data, (byte) 0);
         }
     }
 
-    private Binding parseBinding(byte[] data, Binding previous) throws IOException {
+    private Binding parseBinding(byte[] data, Binding previous, boolean stored) throws IOException {
         try {
             JsonNode object = json(data);
             UUID agent = uuid(object, "agentId");
@@ -166,7 +198,39 @@ public final class AgentChannelClient {
                     || previous != null && (!agent.equals(previous.agentId()) || !site.equals(previous.siteId()))) {
                 throw invalidResponse();
             }
-            return new Binding(agent, site, secret, expires);
+            JsonNode replay = object.get("consumed");
+            JsonNode timestamp = object.get("replayClock");
+            Map<UUID, Instant> consumed = new LinkedHashMap<>();
+            Instant replayClock = null;
+            if (!stored && (replay != null || timestamp != null)) {
+                throw invalidResponse();
+            }
+            if (replay != null) {
+                if (!replay.isObject() || replay.size() > MAX_RECORDED_COMMANDS || timestamp == null) {
+                    throw invalidResponse();
+                }
+                if (!timestamp.isNull()) {
+                    replayClock = instant(object, "replayClock");
+                } else if (!replay.isEmpty()) {
+                    throw invalidResponse();
+                }
+                var fields = replay.fields();
+                while (fields.hasNext()) {
+                    var entry = fields.next();
+                    try {
+                        UUID id = UUID.fromString(entry.getKey());
+                        if (!id.toString().equals(entry.getKey()) || !entry.getValue().isTextual()) {
+                            throw invalidResponse();
+                        }
+                        consumed.put(id, Instant.parse(entry.getValue().textValue()));
+                    } catch (IllegalArgumentException | java.time.DateTimeException exception) {
+                        throw invalidResponse();
+                    }
+                }
+            } else if (timestamp != null) {
+                throw invalidResponse();
+            }
+            return new Binding(agent, site, secret, expires, replayClock, consumed);
         } finally {
             Arrays.fill(data, (byte) 0);
         }
@@ -240,6 +304,12 @@ public final class AgentChannelClient {
     public interface Store {
         byte[] load() throws IOException, InterruptedException;
         void store(byte[] data) throws IOException, InterruptedException;
+        <T> T withLock(LockedOperation<T> operation) throws IOException, InterruptedException;
+    }
+
+    @FunctionalInterface
+    public interface LockedOperation<T> {
+        T run() throws IOException, InterruptedException;
     }
 
     @FunctionalInterface
@@ -271,7 +341,8 @@ public final class AgentChannelClient {
         }
     }
 
-    private record Binding(UUID agentId, UUID siteId, String secret, Instant expiresAt) {
+    private record Binding(UUID agentId, UUID siteId, String secret, Instant expiresAt,
+                           Instant replayClock, Map<UUID, Instant> consumed) {
         @Override public String toString() { return "Binding[credencial protegida]"; }
     }
     private record PairRequest(String code) {

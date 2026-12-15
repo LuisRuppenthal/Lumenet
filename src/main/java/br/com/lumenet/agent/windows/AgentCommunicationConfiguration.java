@@ -3,9 +3,13 @@ package br.com.lumenet.agent.windows;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.Properties;
 import java.util.Set;
 
@@ -62,7 +66,16 @@ final class AgentCommunicationConfiguration {
 
                 @Override
                 public void store(byte[] data) throws IOException, InterruptedException {
-                    protectedStore.store(data);
+                    persistCredential(directory, () -> {
+                        protectedStore.store(data);
+                        return null;
+                    });
+                }
+
+                @Override
+                public <T> T withLock(AgentChannelClient.LockedOperation<T> operation)
+                        throws IOException, InterruptedException {
+                    return withCredentialLock(directory, operation);
                 }
             };
             AgentChannelClient client = new AgentChannelClient(URI.create(properties.getProperty("server")), store);
@@ -70,5 +83,34 @@ final class AgentCommunicationConfiguration {
         } catch (IllegalArgumentException exception) {
             throw new IOException("Configuração de comunicação inválida", exception);
         }
+    }
+
+    static <T> T withCredentialLock(Path directory, AgentChannelClient.LockedOperation<T> operation)
+            throws IOException, InterruptedException {
+        try (FileChannel channel = FileChannel.open(directory.resolve("credential.lock"),
+                StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
+            try (FileLock lock = channel.tryLock()) {
+                if (lock == null) {
+                    throw new IOException("Credencial protegida em uso por outro processo");
+                }
+                if (!Files.notExists(directory.resolve("credential.pending"), LinkOption.NOFOLLOW_LINKS)) {
+                    throw new IOException("Gravação anterior de credencial inconclusiva; vínculo suspenso");
+                }
+                return operation.run();
+            } catch (OverlappingFileLockException exception) {
+                throw new IOException("Credencial protegida em uso por outra operação", exception);
+            }
+        }
+    }
+
+    static void persistCredential(Path directory, AgentChannelClient.LockedOperation<Void> write)
+            throws IOException, InterruptedException {
+        Path pending = directory.resolve("credential.pending");
+        try (FileChannel marker = FileChannel.open(pending,
+                StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
+            marker.force(true);
+        }
+        write.run();
+        Files.delete(pending);
     }
 }

@@ -81,10 +81,13 @@ agente diferente, comando expirado ou repetido são recusados. O consumo e a
 operação que utilizar o resultado devem ocorrer na mesma transação; bloqueios
 serializam aceitação, renovação e revogação, inclusive entre instâncias.
 
-Antes de executar, o futuro agente também deve recusar comandos não emitidos
-pelo servidor autenticado, de outro local, expirados ou já recebidos; deve
-persistir os identificadores consumidos até sua expiração, inclusive após
-reinício. O resultado deve repetir identificador, local e validade do comando;
+O agente valida a origem autenticada, o vínculo e a validade, e persiste os
+identificadores recebidos até a expiração antes de responder, inclusive após
+reinício e renovação. Se o armazenamento falhar, o relógio retroceder ou
+o limite de oito comandos ainda válidos for atingido, o comando é recusado.
+Uma gravação inconclusiva também bloqueia novas operações de vínculo e comando
+até a recuperação segura documentada.
+O resultado deve repetir identificador, local e validade do comando;
 o servidor os compara com o registro emitido, nunca confia apenas no relógio
 do agente e não usa dados recebidos antes da validação. A futura implementação
 deve testar concorrência, reinício, alteração de política e vínculo, além de
@@ -155,9 +158,9 @@ Comandos antigos sem correlação completa não são entregues. A ausência de
 comando, uma falha ou uma resposta perdida não comprovam que houve coleta.
 
 Nenhum endpoint executa sondagem ou altera Host. O cliente valida agente,
-local e validade antes de responder `UNAVAILABLE`, sem executar o comando.
-A recusa persistente de comandos repetidos no próprio agente ainda deve ser
-implementada e comprovada antes de habilitar qualquer execução.
+local e validade e registra o identificador protegido antes de responder
+`UNAVAILABLE`, sem executar o comando. A execução de coleta continua
+desabilitada e depende das etapas posteriores e de validação real.
 
 ## Situação da implementação
 

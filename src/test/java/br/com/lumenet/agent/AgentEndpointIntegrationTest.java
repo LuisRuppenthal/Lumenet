@@ -374,6 +374,10 @@ class AgentEndpointIntegrationTest {
                     byte[] data;
                     @Override public byte[] load() { return data == null ? null : data.clone(); }
                     @Override public void store(byte[] value) { data = value.clone(); }
+                    @Override public synchronized <T> T withLock(AgentChannelClient.LockedOperation<T> operation)
+                            throws java.io.IOException, InterruptedException {
+                        return operation.run();
+                    }
                 }
                 var store = new MemoryStore();
                 var agent = AgentChannelTestSupport.client(

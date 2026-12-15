@@ -10,6 +10,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AgentCommunicationConfigurationTest {
     @TempDir Path directory;
@@ -32,5 +33,28 @@ class AgentCommunicationConfigurationTest {
         assertThrows(IOException.class, () -> AgentCommunicationConfiguration.load(config));
         Files.writeString(config, "server=https://localhost\ncredentialDirectory=relative\n");
         assertThrows(IOException.class, () -> AgentCommunicationConfiguration.load(config));
+    }
+
+    @Test
+    void preventsConcurrentCredentialUpdates() throws Exception {
+        AgentCommunicationConfiguration.withCredentialLock(directory, () -> {
+            assertThrows(IOException.class, () -> AgentCommunicationConfiguration.withCredentialLock(
+                    directory, () -> null));
+            return null;
+        });
+        AgentCommunicationConfiguration.withCredentialLock(directory, () -> null);
+    }
+
+    @Test
+    void blocksFurtherOperationsAfterAnUncertainWrite() throws Exception {
+        AgentCommunicationConfiguration.withCredentialLock(directory, () -> {
+            assertThrows(IOException.class, () -> AgentCommunicationConfiguration.persistCredential(directory, () -> {
+                throw new IOException("Resultado desconhecido");
+            }));
+            return null;
+        });
+        assertTrue(Files.exists(directory.resolve("credential.pending")));
+        assertThrows(IOException.class, () -> AgentCommunicationConfiguration.withCredentialLock(
+                directory, () -> null));
     }
 }

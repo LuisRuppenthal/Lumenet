@@ -16,7 +16,14 @@ public final class AgentLocalControlHarness {
                 return Files.notExists(directory.resolve("credential.bin")) ? null : protectedStore.load();
             }
             @Override public void store(byte[] data) throws java.io.IOException, InterruptedException {
-                protectedStore.store(data);
+                AgentCommunicationConfiguration.persistCredential(directory, () -> {
+                    protectedStore.store(data);
+                    return null;
+                });
+            }
+            @Override public <T> T withLock(AgentChannelClient.LockedOperation<T> operation)
+                    throws java.io.IOException, InterruptedException {
+                return AgentCommunicationConfiguration.withCredentialLock(directory, operation);
             }
         };
         AgentChannelClient client = new AgentChannelClient(store, (path, data, secret) -> {
