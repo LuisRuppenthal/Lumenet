@@ -57,6 +57,10 @@ final class ProbeAttempt<T> {
         return !operation.isDone();
     }
 
+    boolean isWithinBudget() {
+        return System.nanoTime() - startedAt < BUDGET_NANOS;
+    }
+
     Optional<Throwable> completedFailure() throws InterruptedException {
         if (isActive()) {
             throw new IllegalStateException("A operação da sonda ainda está ativa");
