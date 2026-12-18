@@ -166,8 +166,10 @@ desabilitada e depende das etapas posteriores e de validação real.
 
 O inventário de interfaces e o planejamento da interseção com a política não
 enviam tráfego e não confirmam identidade. A coleta permanece desabilitada:
-`ResolveIpNetEntry2` não documenta um prazo ou cancelamento que comprove o
-limite de 250 ms por sonda. O pacote da T-56.2 fornece um processo e serviço Windows independentes; sua
+`ResolveIpNetEntry2` não documenta prazo ou cancelamento nativo, e a técnica
+de coleta e os controles de operações pendentes ainda não foram comprovados.
+O orçamento de espera não garante o término da chamada nativa. O pacote da
+T-56.2 fornece um processo e serviço Windows independentes; sua
 instalação e recuperação estão em `src/main/windows-agent/README.md`. O código
 de vínculo, o cliente HTTPS, o controle local e o armazenamento DPAPI estão
 conectados ao processo do agente. O serviço prepara o diretório protegido,

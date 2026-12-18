@@ -19,6 +19,14 @@ explícita. Não significam funcionalidades já implementadas. A ordem e as
 dependências estão no plano e nas tarefas. Enquanto uma etapa não for entregue,
 não anunciar sua capacidade como disponível.
 
+Para a versão 1.0, ficam adiados o agente Windows, a recuperação automática de
+endereço por MAC, a separação por clientes e locais e os alertas. O código
+experimental existente não torna essas funcionalidades prontas para uso. O monitoramento
+continua registrando conectividade, mas, sem evidência de identidade, os
+resultados são indeterminados e não abrem nem fecham incidentes automaticamente.
+Essa limitação deve ser informada; a versão 1.0 não está automaticamente pronta
+para publicação apenas por esta decisão.
+
 Premissas: instalação existente preservada; primeiro um agente local Windows,
 sem exigir credenciais de roteador; web responsiva antes de aplicativos
 independentes; limites de latência configuráveis por dispositivo. A verificação
@@ -262,34 +270,25 @@ de identidade por MAC é evidência local, não autenticação criptográfica.
   - o Painel pode exibir somente o CIDR associado a cada dispositivo de métrica
     para todos os perfis autenticados; não expõe a listagem completa nem a
     administração de CIDRs para LEITOR
-- RF-24: após uma verificação falhar, ou quando um IP que respondeu estiver
-  associado localmente a um MAC diferente dos cadastrados, o sistema pode
-  recuperar automaticamente o endereço atual do dispositivo usando os MACs
-  cadastrados
-  - REQ-001 a REQ-018 substituem a interpretação binária desta regra quando
-    a evolução de identidade e agente for entregue; até lá esta é a limitação
-    da implementação existente
+- RF-24: em evolução posterior à versão 1.0, após falha, divergência ou
+  identidade indeterminada, o sistema poderá buscar o endereço atual do
+  dispositivo usando os MACs cadastrados, sujeito a REQ-001 a REQ-018
   - a busca considera somente o espaço IPv4 que está simultaneamente em um
     CIDR autorizado vigente e diretamente conectado ao Lumenet; redes roteadas,
     incluindo outras VLANs, não são varridas porque o MAC visível pode ser o do
     gateway
   - a busca só começa se a soma dos endereços locais autorizados não exceder
     256
-  - cada tentativa dura no máximo 5 segundos, usa até 32 sondagens simultâneas
-    e limita cada sondagem a 250 ms, seguindo os limites da descoberta manual
-  - a sonda usa o mecanismo de alcance da JVM; dispositivos que não respondem
-    a esse mecanismo podem não ser encontrados mesmo que TCP ou HTTP funcione
-  - somente um endereço alcançável com MAC correspondente e único pode
-    substituir `Host`; a política de alvos é revalidada antes da atualização
-  - se o IP cadastrado responder com um MAC diferente, ele não é considerado
-    uma verificação bem-sucedida; sem uma recuperação única, a falha é registrada
-    com o motivo
+  - a busca respeita os orçamentos, limites e a reserva definidos em REQ-013;
+    a técnica de coleta ainda deve ser comprovada antes de sua adoção
+  - somente evidência atual, conclusão da busca e correspondência única podem
+    justificar a alteração de `Host`, conforme REQ-014 e REQ-015
   - após uma atualização única, a verificação original é repetida contra o
     novo `Host`; o resultado final segue a política normal de falhas e
     incidentes
   - sem MAC cadastrado, sem correspondência, com mais de um endereço
     correspondente, durante outra descoberta ou acima do limite, o `Host` não
-    é alterado e a falha original é registrada com o motivo
+    é alterado e o resultado permanece indeterminado com o motivo
   - sem rede autorizada diretamente conectada, o `Host` não é alterado; a
     pessoa usa DNS local ou atualização manual para redes roteadas
 
@@ -479,11 +478,17 @@ de identidade por MAC é evidência local, não autenticação criptográfica.
   comprovável não são evidência atual.
 - REQ-013: após falha, divergência de MAC, identidade indeterminada ou endereço
   desatualizado, buscar os aliases apenas no escopo autorizado e diretamente
-  conectado; limitar cada busca à soma de 256 endereços, 5 segundos, 32
-  sondagens simultâneas e 250 ms por sonda. Coordenar buscas por local com no
-  máximo uma busca ativa e uma inicialização por minuto; verificações podem
-  compartilhar o resultado atual. Se for impossível concluir a busca,
-  informar que a identificação é indeterminada.
+  conectado; limitar cada busca à soma de 256 endereços e 32 sondagens
+  simultâneas. O orçamento de espera é de 5 segundos por busca e 250 ms por
+  sonda, medidos por relógio monotônico; resultados recebidos fora do prazo,
+  após erro ou cancelamento não confirmam identidade. Esses prazos não garantem
+  que uma chamada nativa termine ou que o sistema escalone o processo a tempo.
+  A reserva permanece ocupada até a confirmação do término efetivo de todas as
+  operações, inclusive após timeout, cancelamento ou reinício; enquanto isso
+  a identificação é indeterminada e novas buscas do local são recusadas.
+  Coordenar buscas por local com no máximo uma busca ativa e uma inicialização
+  por minuto; verificações podem compartilhar o resultado atual. Se for
+  impossível concluir a busca, informar que a identificação é indeterminada.
 - REQ-014: atualizar Host automaticamente apenas após evidência atual e única,
   conclusão da busca, política ainda autorizada e ausência de edição
   concorrente. Registrar endereço anterior, novo, momento, agente e motivo em
@@ -705,8 +710,8 @@ de identidade por MAC é evidência local, não autenticação criptográfica.
 - Administração de CIDRs por leitor ou por variável de ambiente após o
   bootstrap legado inicial
 - Descoberta de candidatos recorrente ou iniciada automaticamente e cadastro
-  automático dos candidatos encontrados; a recuperação de dispositivos já
-  cadastrados é distinta e pode ser automática conforme RF-24 e REQ-013
+  automático dos candidatos encontrados; a futura recuperação de dispositivos
+  cadastrados é distinta e está adiada conforme RF-24 e REQ-013
 - Integração com DHCP para criar reservas ou consultar concessões; backup de
   configuração futuro é somente leitura e depende de REQ-027 e REQ-028
 - Atualização automática dos dados da interface; a pessoa atualiza
@@ -714,12 +719,12 @@ de identidade por MAC é evidência local, não autenticação criptográfica.
 - Cadastro de usuários pela API; os usuários iniciais vêm de configuração
 
 ## Critérios de aceite
-- Cadastrar um dispositivo com porta aberta resulta em verificações bem-sucedidas
-  com latência registrada
+- Cadastrar um dispositivo com porta aberta registra conectividade bem-sucedida
+  e latência, sem confirmar identidade quando não há evidência
 - Dois dispositivos não podem ter o mesmo nome
-- Um dispositivo que para de responder gera exatamente um incidente aberto após
-  3 falhas consecutivas
-- Quando o dispositivo volta a responder, o incidente é fechado
+- Três falhas confirmadas consecutivas abrem um incidente; um sucesso
+  confirmado fecha o incidente. Sem evidência atual de identidade, o resultado
+  é indeterminado e não abre nem fecha incidentes automaticamente
 - Um dispositivo lento não atrasa a verificação dos demais
 - Um endereço de metadados de nuvem é recusado no cadastro
 - Um lote com linhas válidas e inválidas aceita as válidas e devolve as

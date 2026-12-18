@@ -110,13 +110,13 @@ public final class WindowsScan {
     }
 
     /**
-     * A chamada nativa ResolveIpNetEntry2 não oferece prazo/cancelamento
-     * documentado; não a iniciar enquanto o limite rígido não puder ser imposto.
+     * O planejamento não executa sondas; a técnica e seus controles ainda
+     * precisam ser comprovados antes de integrar a coleta.
      */
     public static Result collect(Plan plan) {
         Objects.requireNonNull(plan);
         return new Result(plan.command(), false, plan.reason() != null ? plan.reason()
-                : "Coleta desabilitada: prazo nativo de 250 ms não garantido");
+                : "Coleta desabilitada: técnica e controles ainda não comprovados");
     }
 
     private static Plan denied(Command command, String reason) {

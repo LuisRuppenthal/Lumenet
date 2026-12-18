@@ -284,6 +284,19 @@ inexistente, 409 conflito, 413 corpo grande, 429 login bloqueado
 
 ## Evolução da plataforma
 
+### Corte da versão 1.0
+- Adiar agente Windows, recuperação automática por MAC, multicliente/locais e
+  alertas, bem como recursos dependentes enquanto seus pré-requisitos não
+  estiverem prontos. Não anunciar como disponível código parcial ou experimental.
+- Preservar o monitoramento e a consulta existentes sem relaxar a identidade:
+  a coleta permanece desabilitada, verificações sem evidência são
+  indeterminadas e não abrem nem fecham incidentes automaticamente. Documentar
+  essa limitação e usar edição manual de Host e DNS autorizado como alternativas.
+- A investigação T-56.4 foi concluída com resultado inconclusivo; a
+  comprovação da técnica e sua integração continuam separadamente pendentes.
+  Essa decisão de escopo não declara a versão 1.0 pronta nem altera os
+  requisitos de segurança da evolução futura.
+
 ### Princípios e implantação incremental
 - Primeiro corrigir a representação de identidade e o falso sucesso, depois
   entregar o agente Windows, antes de acrescentar funcionalidades invasivas.
@@ -343,6 +356,16 @@ inexistente, 409 conflito, 413 corpo grande, 429 login bloqueado
   idade e origem da evidência; não assumir que ICMP ou ARP respondem sempre.
   A implementação deve respeitar os limites de REQ-013 e informar resultado
   incompleto; nenhuma correspondência parcial pode atualizar Host.
+- T-56.4 avaliou Npcap para captura e envio de quadros ARP sem depender de cache;
+  a investigação não comprovou evidência atual nem aprovou a técnica. A
+  comprovação fica na T-56.4a antes de qualquer integração de coleta.
+  o driver e suas bibliotecas seriam uma dependência Windows externa, não uma
+  biblioteca do servidor. Sua adoção depende de validar a licença aplicável,
+  a distribuição, o acesso da conta de serviço e os riscos de acesso de outros
+  usuários ao driver. Não instalar, redistribuir ou alterar permissões como
+  parte da avaliação. A API não garante prazo para o envio: o orçamento de
+  espera não comprova término nativo, e a reserva deve permanecer ocupada até
+  a confirmação desse término, inclusive após cancelamento e reinício.
 - A configuração Docker existente permanece: não presumir que `network_mode:
   host` em Docker Desktop fornece acesso à camada 2 da rede física. O agente
   enxerga sua própria rede; o servidor aceita somente evidências vinculadas ao

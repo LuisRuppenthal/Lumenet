@@ -59,7 +59,7 @@
 | T-53 | Modelar identidade e resultado trivalorado | REQ-001 a REQ-005, REQ-009 | T-12, T-13, T-52 | Migração preserva resultado legado como não confirmado; API versionada distingue conectividade, identidade, resultado e motivo; sucesso exige identidade atual; indeterminado interrompe sequência sem abrir ou fechar incidente; testes cobrem MAC divergente, ausente, expirado e dados anteriores; contrato antigo não representa indeterminado como sucesso |
 | T-54 | Adicionar status de latência acessível | REQ-006 a REQ-008, REQ-040 | T-53, T-33 | Tabela exibe bolinha, texto, motivo e latência; limites por dispositivo padrão 20/50/100/200 ms são validáveis e persistidos; testes cobrem fronteiras, limites inválidos, falha confirmada, ausência de identidade e resultado antigo; desconhecido é cinza |
 | T-55 | Definir e proteger vínculo do agente | REQ-010, REQ-011, REQ-017, REQ-035 | T-53, T-41 | Antes de coletar dados, desenhar e documentar pareamento, armazenamento protegido, expiração, renovação, revogação e comunicação autenticada e criptografada; testes rejeitam agente desconhecido/revogado, outro local, replay e comando expirado; não expor a API à internet por padrão |
-| T-56 | Implementar agente local Windows e evidência atual | REQ-010 a REQ-013, REQ-018, REQ-036 | T-55, T-56.1 a T-56.7 | Agente instalado separadamente informa estado e interfaces; obtém evidências IPv4 locais vinculadas a comando, IP e interface, com idade verificável; respeita política e limites de REQ-013; testes com fontes sintéticas e validação real no Windows, inclusive Docker Desktop, comprovam estados disponível, isolado e desconectado |
+| T-56 | Implementar agente local Windows e evidência atual | REQ-010 a REQ-013, REQ-018, REQ-036 | T-55, T-56.1 a T-56.7, T-56.4a | Agente instalado separadamente informa estado e interfaces; obtém evidências IPv4 locais vinculadas a comando, IP e interface, com idade verificável; respeita política e limites de REQ-013; testes com fontes sintéticas e validação real no Windows, inclusive Docker Desktop, comprovam estados disponível, isolado e desconectado |
 | T-57 | Recuperar IP com evidência completa e auditada | REQ-012 a REQ-016, REQ-038, REQ-039, REQ-041, REQ-045, REQ-046 | T-53, T-56 | Busca completa e única em rede autorizada atualiza Host atomicamente, audita antes/depois e repete verificação; testes cobrem TV em IP antigo, múltiplos IPs, timeout, scan parcial, mudança simultânea de Host, agente ou CIDR, agente offline e revogação; faixa nova exige aprovação |
 | T-58 | Apresentar evidência e orientar operação | REQ-003, REQ-011, REQ-018, REQ-036 | T-54, T-56, T-57 | Interface explica identidade, motivo, estado do agente e mudança de rede; documentação cobre instalação Windows, máquina ligada, limitações de VLAN e Docker e atualização manual; cenário sem acesso ao roteador é demonstrável |
 | T-59 | Separar disponibilidade confirmada e histórica | REQ-005, REQ-009, REQ-025, REQ-043 | T-53 | API e Painel identificam métrica legada e confirmada, sem misturar denominadores; 3 sucessos, 1 falha, 2 indeterminados e 2 legados resultam em 75% confirmado, com exclusões separadas; sem elegíveis mostra sem dados |
@@ -82,8 +82,10 @@
 ## Etapas da T-56
 
 Estas etapas detalham a T-56 sem alterar seus requisitos ou antecipar sua
-conclusão. Podem ser desenvolvidas separadamente quando suas dependências
-permitirem. Inventário, planejamento e reservas já existentes são parciais;
+conclusão. A T-56.4 registra uma investigação, não aprovação de coleta; a
+comprovação e integração ficam adiadas. As etapas podem ser desenvolvidas
+separadamente quando suas dependências permitirem. Inventário, planejamento e
+reservas já existentes são parciais;
 não comprovam coleta, conectividade nem identidade. A coleta permanece
 desabilitada até que os controles e a técnica sejam comprovados. A recuperação
 automática de `Host` pertence à T-57, e a apresentação na interface à T-58.
@@ -93,9 +95,10 @@ automática de `Host` pertence à T-57, e a apresentação na interface à T-58.
 | T-56.1 | Preparar estado e interfaces locais | REQ-011, REQ-012 | | O inventário informa interfaces IPv4, seu estado e limitações, trata alterações e erros explicitamente e distingue candidatos de evidência de conectividade, autorização ou identidade; testes sintéticos cobrem interfaces físicas e virtuais, inativas e indisponíveis |
 | T-56.2 | Criar agente Windows instalável | REQ-010, REQ-036 | T-55, T-56.1 | O agente executa separadamente do servidor, pode ser instalado, iniciado, parado e atualizado com privilégios mínimos e recuperação documentada; sua configuração não exige credenciais de roteador nem habilita coleta não validada; testes cobrem inicialização e falhas |
 | T-56.3 | Integrar vínculo e comunicação segura | REQ-010, REQ-011, REQ-017, REQ-035 | T-55, T-56.1, T-56.2 | Pareamento por ADMIN, credencial protegida, expiração, renovação, revogação e comunicação autenticada funcionam ponta a ponta; o servidor informa última comunicação, interfaces e indisponibilidade sem tratar dados antigos como atuais; comandos são vinculados a agente e local e recusados se expirados, repetidos ou não autorizados, inclusive após reinício; testes cobrem autorização, falhas e canal seguro |
-| T-56.4 | Comprovar técnica de coleta IPv4 | REQ-012, REQ-013 | T-55 | A técnica obtém evidência local atual vinculada a IP e interface, sem depender de cache sem idade comprovável, e demonstra como respeita 250 ms por sonda inclusive em erro e cancelamento; dependências, permissões e licença são avaliadas antes de sua adoção; testes sintéticos e validação controlada no Windows registram resultados e limitações; testes ativos exigem confirmação prévia do procedimento e dos alvos e respeitam a política e os limites originais |
-| T-56.5 | Integrar limites e coordenação das buscas | REQ-012, REQ-013 | T-56.3, T-56.4 | Cada busca usa somente a interseção autorizada e diretamente conectada, com até 256 endereços, 5 segundos, 32 sondas simultâneas e 250 ms por sonda; há no máximo uma busca ativa e uma inicialização por minuto por local; reinício, mudanças de relógio, timeout, cancelamento e recuperação não liberam operações ainda ativas; busca incompleta é informada e não confirma identidade; testes cobrem limites e concorrência |
-| T-56.6 | Integrar evidência à avaliação de identidade | REQ-011, REQ-012, REQ-013, REQ-017 | T-53, T-56.3, T-56.4, T-56.5 | Evidência é correlacionada à verificação, comando, agente, local, interface e IP efetivamente verificado; servidor valida vínculo, política e idade de até 30 segundos, sem confiar apenas no relógio do agente; ausência, expiração, divergência, indisponibilidade e resultado parcial não produzem confirmação indevida; testes cobrem fluxo e rejeições |
+| T-56.4 | Investigar técnica de coleta IPv4 | REQ-012, REQ-013 | T-55 | Concluída como investigação: alternativas, dependências, permissões, licença, testes sintéticos e validação controlada no Windows são registrados com resultados e limitações; nenhuma técnica foi aprovada, e a coleta permanece desabilitada; testes ativos exigem confirmação prévia e respeitam política e limites |
+| T-56.4a | Comprovar técnica de coleta IPv4 | REQ-012, REQ-013 | T-56.4 | A técnica obtém evidência local atual vinculada a IP e interface, sem depender de cache sem idade comprovável, e aplica orçamento de espera de 250 ms por sonda, descartando resultados tardios e mantendo operações nativas pendentes ocupadas inclusive em erro e cancelamento; dependências, permissões e licença são avaliadas antes da adoção; testes sintéticos e validação controlada no Windows registram resultados e limitações; testes ativos exigem confirmação prévia do procedimento e dos alvos e respeitam a política e os limites de REQ-013 |
+| T-56.5 | Integrar limites e coordenação das buscas | REQ-012, REQ-013 | T-56.3, T-56.4a | Cada busca usa somente a interseção autorizada e diretamente conectada, com até 256 endereços e 32 sondas simultâneas e orçamento de espera de 5 segundos por busca e 250 ms por sonda; há no máximo uma busca ativa e uma inicialização por minuto por local; reinício, mudanças de relógio, timeout, cancelamento e recuperação não liberam operações ainda ativas; busca incompleta é informada e não confirma identidade; testes cobrem limites e concorrência |
+| T-56.6 | Integrar evidência à avaliação de identidade | REQ-011, REQ-012, REQ-013, REQ-017 | T-53, T-56.3, T-56.4a, T-56.5 | Evidência é correlacionada à verificação, comando, agente, local, interface e IP efetivamente verificado; servidor valida vínculo, política e idade de até 30 segundos, sem confiar apenas no relógio do agente; ausência, expiração, divergência, indisponibilidade e resultado parcial não produzem confirmação indevida; testes cobrem fluxo e rejeições |
 | T-56.7 | Validar e documentar o agente | REQ-010 a REQ-013, REQ-018, REQ-036, REQ-037 | T-56.1 a T-56.6 | Testes sintéticos e validação real no Windows, inclusive com servidor em Docker Desktop, comprovam os estados disponível, isolado e desconectado e os limites aplicáveis; documentação cobre instalação, permissões, atualização, máquina ligada, VLAN, isolamento Wi-Fi, redes roteadas, ausência de resposta e alternativas manuais; testes ativos exigem confirmação prévia do procedimento e dos alvos |
 
 ## Marcos
@@ -115,7 +118,7 @@ automática de `Host` pertence à T-57, e a apresentação na interface à T-58.
 | M10 | T-49 | Próxima alteração da interface de dispositivos |
 | M11 | T-50 | Próxima alteração da interface de dispositivos |
 | M12 | T-51 | Próxima alteração do Painel |
-| M13 | T-52 | Próxima alteração do monitoramento |
+| M13 | T-52 | Adiado para depois da versão 1.0 |
 | M14 | T-53 a T-54 | Primeiro: evitar falso sucesso e classificar status |
 | M15 | T-55 a T-58 | Agente Windows e recuperação segura de IP |
 | M16 | T-59 a T-62 | Métricas confirmadas e isolamento multicliente |
@@ -128,6 +131,13 @@ de T-01 a T-52 não é alterado por esta especificação. Tarefas de avaliação
 implicam aprovação de dependências ou integrações pagas. Não publicar
 multicliente antes de T-60 a T-62, nem armazenar credenciais de equipamentos
 antes dos controles de T-69.
+
+Para a versão 1.0, agente Windows, recuperação automática de endereço por MAC,
+multicliente/locais e alertas ficam adiados, assim como tarefas que dependem
+dessas entregas enquanto suas dependências não forem satisfeitas. T-56.4 foi
+concluída apenas como investigação; T-56.4a e as integrações permanecem
+pendentes. A identidade indisponível mantém os resultados indeterminados e não
+abre nem fecha incidentes automaticamente. O corte não declara a versão pronta.
 
 Corte de segurança: se o M2 não estiver pronto em 31/01, reduzir para
 analisador de arquivos de exemplo, sem endpoint de ingestão, e manter o
