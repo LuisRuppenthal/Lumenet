@@ -3,12 +3,53 @@
 ## Resultado
 
 T-56.4 está concluída como investigação, não como aprovação de uma técnica.
-A comprovação necessária para coleta e integração foi adiada para T-56.4a.
-Nenhuma técnica foi comprovada para uso pelo agente. A coleta permanece
-desabilitada. A especificação distingue o orçamento de espera de 250 ms do
-término efetivo da operação nativa. Um timeout no chamador não prova que o
-trabalho nativo ou do driver terminou. A reserva da busca não pode ser liberada
-enquanto houver operação ativa.
+A comprovação de T-56.4a agora tem uma implementação experimental, sem
+integração com o agente e sem habilitar a coleta. Ela usa ARP somente para
+encontrar um MAC candidato e exige, em seguida, um ICMP Echo Reply com um
+desafio aleatório de 128 bits, vinculado ao par IPv4, ao par MAC e à interface
+capturada. A resposta precisa ter timestamp posterior ao envio do desafio e
+checksums válidos. O desafio reduz a aceitação de respostas atrasadas, mas não
+autentica o dispositivo nem exclui proxy ou falsificação por alguém capaz de
+observar a rede.
+
+Um único orçamento monotônico de 250 ms cobre a operação da sonda. Resultados
+fora do orçamento ou após cancelamento são descartados. Timeout não interrompe
+nem comprova o término do trabalho nativo: a tentativa permanece ativa até a
+operação retornar, inclusive em erro ou cancelamento. O chamador deve manter a
+reserva ocupada até confirmar esse término.
+
+Os testes sintéticos de quadros ARP/ICMP, correlação do desafio, resposta
+atrasada, erros, timeout e cancelamento passaram. Não foi adicionada dependência
+Java; Npcap continua sendo um pré-requisito externo do Windows, sem instalação,
+redistribuição ou alteração de permissões pelo projeto.
+A suíte normal `mvn test` passou com 319 testes, sem falhas ou erros e 4
+ignorados. O teste opt-in de enumeração e configuração pré-ativação do Npcap
+passou com 3 testes, sem falhas ou erros.
+
+Em 17 de dezembro de 2026, a validação Windows sem tráfego enumerou adaptadores
+Npcap, listou os tipos de timestamp `host`, `host_hiprec_unsynced` e
+`host_lowprec`, e aceitou a configuração `host_lowprec` antes da ativação.
+Esse teste não ativou captura nem enviou quadros, portanto não comprova o envio,
+a resposta ao desafio ou o tempo de término nativo.
+
+Foram feitas duas tentativas ativas controladas, cada uma com consentimento
+explícito e uma base temporária isolada autorizando apenas o alvo da tentativa.
+Na primeira, a abertura levou 23 ms, o envio ARP 2 ms, o envio do desafio ICMP
+6 ms e houve 100 leituras; nenhum Echo Reply correspondente foi aceito dentro
+dos 250 ms. Na segunda, antes de restringir o filtro de captura, a abertura
+levou 29 ms, o envio ARP 18 ms, o desafio ICMP 1 ms e houve 123 leituras; também
+terminou em timeout sem evidência. Em ambas, a operação nativa terminou sem erro
+tardio e a reserva só foi liberada depois do término.
+
+As leituras elevadas motivaram restringir o filtro Npcap a quadros ARP cujo IP
+de origem ou destino é o alvo, mais ICMP para esse IP. Após essa alteração, uma
+única tentativa ativa autorizada chegou a um Echo Reply correspondente dentro
+do orçamento: abertura 38 ms, envio ARP 4 ms, desafio ICMP 2 ms, 82 leituras e
+fechamento inferior a 1 ms. O MAC observado correspondeu ao esperado. A tentativa
+terminou sem erro tardio e a reserva foi liberada após o término nativo. Essa
+prova confirma o fluxo para o alvo, interface e ambiente testados, não garante
+resposta de outros dispositivos, precisão universal dos timestamps ou identidade
+autenticada.
 
 Um codificador e verificador de quadros Ethernet/ARP foi adicionado para
 testes sintéticos, sem acesso à rede e sem integração com o agente. Ele
@@ -31,7 +72,8 @@ ou enviar quadros. O adaptador consultado informou os tipos de timestamp
 depois da ativação, sua precisão nem a idade de uma resposta. A captura, o
 envio e o encerramento com operações pendentes ainda não foram comprovados.
 
-Em 15 de dezembro de 2026, foi realizada uma tentativa controlada para o alvo
+Em 15 de dezembro de 2026, antes da implementação do desafio, foi realizada
+uma tentativa ARP controlada para o alvo
 autorizado `192.168.20.3`, a partir de `192.168.20.2`, após conferir a
 identidade do banco, a política e a reserva do local. A espera terminou em
 timeout, sem resposta confirmada. O teste não registrou em qual etapa terminou
@@ -44,7 +86,7 @@ menos de 1 ms; houve 52 leituras. Esses valores são uma única medição, não
 limites garantidos. A reserva foi liberada após o término. O segundo alvo não
 foi testado nessa tentativa.
 
-Após o intervalo mínimo, uma única tentativa autorizada para `192.168.20.4`,
+Após o intervalo mínimo, uma única tentativa ARP autorizada para `192.168.20.4`,
 pela mesma interface, também observou resposta compatível dentro do orçamento.
 A abertura levou 14 ms, o envio 2 ms e o fechamento menos de 1 ms; houve 30
 leituras. A reserva foi liberada após o término. Essas medições não garantem
@@ -91,35 +133,23 @@ precisão declarada não comprova a precisão efetiva de uma captura.
 
 ## Validação pendente
 
-O primeiro teste não identificou a etapa responsável pelo timeout. A resposta
-observada na segunda tentativa não comprova que ela foi causada pela solicitação,
-nem sua idade ou a identidade do dispositivo. A validação ainda deve tratar essa
-ambiguidade e registrar resultados e limitações para erros, cancelamento e
-ausência de resposta; deve respeitar também os limites de busca e a coordenação
-por local. Outros testes ativos exigem confirmação prévia do procedimento e dos
-alvos.
-Uma resposta ARP é evidência local sujeita a falsificação, não garantia de
-identidade.
+Os resultados ARP de 15 de dezembro não comprovam que a resposta foi causada
+pela solicitação, nem sua idade ou a identidade do dispositivo; não são evidência
+da nova sequência com desafio. A validação positiva posterior demonstra somente
+que o método obteve evidência correlacionada a um desafio no cenário controlado.
+Uma resposta ICMP com desafio é evidência local correlacionada à tentativa,
+sujeita a proxy ou falsificação, não garantia de identidade. Qualquer teste
+ativo adicional exige confirmação prévia do procedimento e do alvo.
 
-## Alternativa a investigar: desafio ICMP
+## Técnica experimental: desafio ICMP
 
-Uma alternativa não implementada é usar ARP apenas para obter um candidato e
-enviar a esse MAC um Echo Request IPv4 com um valor aleatório imprevisível,
-único por tentativa. A RFC 792 exige que os dados sejam devolvidos no Echo
-Reply. Uma captura na interface selecionada poderia conferir o valor, o
-endereço IP, os endereços Ethernet, o formato e os checksums, usando relógio
-monotônico para limitar o tempo desde o início da tentativa. Respostas sem o
-desafio esperado, atrasadas ou ambíguas seriam indeterminadas; a reserva
-continuaria ocupada até o término efetivo de toda a E/S.
-
-Esse desafio reduziria a chance de aceitar uma resposta antiga como se fosse
-desta tentativa, mas não autentica o dispositivo: alguém na rede pode observar
-e falsificar a resposta, e um proxy ou intermediário pode alterar a relação
-entre IP e MAC. Dispositivos que bloqueiam ICMP também não forneceriam evidência.
-Ainda seria necessário tratar conflitos, idade na avaliação pelo servidor,
-privilégios e todas as limitações de execução do Npcap. Não há demonstração de
-que essa alternativa satisfaça integralmente REQ-012 ou REQ-013. Não foi
-enviado ICMP nem alterada a política para investigá-la.
+O código sintético valida Echo Reply, nonce, endereços, checksums, interface e
+timestamp. A captura ativa ainda precisa demonstrar o comportamento real de
+Npcap no Windows dentro do orçamento. Dispositivos que bloqueiam ICMP não
+fornecem evidência por esta técnica. Mesmo com o desafio correto, alguém na rede
+pode observar e falsificar a resposta, e um proxy pode alterar a relação entre
+IP e MAC. A validação no servidor deve continuar a verificar política, vínculo,
+idade e resultado completo; este protótipo não é fonte de identidade.
 
 ## Referências
 

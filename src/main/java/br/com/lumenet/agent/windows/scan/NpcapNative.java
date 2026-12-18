@@ -225,8 +225,9 @@ final class NpcapNative {
                     throw new IOException("Não foi possível habilitar leitura não bloqueante: " + error.getString(0));
                 }
                 MemorySegment program = arena.allocate(16, 8);
-                String filter = "arp and (src host " + target.getHostAddress()
-                        + " or dst host " + target.getHostAddress() + ")";
+                String address = target.getHostAddress();
+                String filter = "(arp and (src host " + address + " or dst host " + address
+                        + ")) or (icmp and host " + address + ")";
                 if ((int) invoke(compile, handle, program, arena.allocateFrom(filter), 1, 0) != 0) {
                     throw failure(handle, "Não foi possível compilar o filtro ARP");
                 }
@@ -362,10 +363,25 @@ final class NpcapNative {
                 throw new IOException("IPv4 local não pertence ao adaptador Npcap");
             }
             byte[] frame = ArpFrames.request(localMac, localAddress, target);
+            sendFrame(frame);
+        }
+
+        @Override
+        public void sendEchoRequest(byte[] localMac, byte[] targetMac, Inet4Address localAddress,
+                                    byte[] challenge) throws IOException {
+            requireOpen();
+            if (!adapter.addresses().contains(localAddress)) {
+                throw new IOException("IPv4 local não pertence ao adaptador Npcap");
+            }
+            byte[] frame = IcmpEchoFrames.request(localMac, targetMac, localAddress, target, challenge);
+            sendFrame(frame);
+        }
+
+        private void sendFrame(byte[] frame) throws IOException {
             try (Arena arena = Arena.ofConfined()) {
                 MemorySegment data = arena.allocateFrom(ValueLayout.JAVA_BYTE, frame);
                 if ((int) invoke(sendPacket, handle, data, frame.length) != 0) {
-                    throw failure(handle, "Falha ao enviar o quadro ARP");
+                    throw failure(handle, "Falha ao enviar o quadro Ethernet");
                 }
             }
         }
@@ -381,7 +397,7 @@ final class NpcapNative {
                     return Optional.empty();
                 }
                 if (status != 1) {
-                    throw failure(handle, "Falha ao ler o quadro ARP");
+                    throw failure(handle, "Falha ao ler o quadro Ethernet");
                 }
                 MemorySegment header = headerPointer.get(ADDRESS, 0);
                 MemorySegment data = dataPointer.get(ADDRESS, 0);

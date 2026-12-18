@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Test;
 
 class NpcapProbeTest {
     private static final byte[] LOCAL_MAC = HexFormat.of().parseHex("020000000001");
+    private static final byte[] TARGET_MAC = HexFormat.of().parseHex("020000000002");
+    private static final byte[] CHALLENGE = HexFormat.of().parseHex("000102030405060708090a0b0c0d0e0f");
     private static final byte[] REPLY = HexFormat.of().parseHex(
             "02000000000102000000000208060001080006040002"
                     + "020000000002c0000202020000000001c0000201");
@@ -25,11 +27,14 @@ class NpcapProbeTest {
     @Test
     void ignoresStaleFramesAndBindsCandidateToRequestedAddressAndInterface() throws IOException {
         FakeCapture capture = new FakeCapture();
-        var result = NpcapProbe.observe(() -> capture, () -> true, 7, LOCAL, TARGET, LOCAL_MAC);
+        var result = NpcapProbe.observe(() -> capture, () -> true, 7, LOCAL, TARGET, LOCAL_MAC,
+                () -> CHALLENGE.clone());
 
         assertTrue(capture.sent);
+        assertTrue(capture.echoSent);
         assertTrue(capture.closed);
-        assertEquals(2, capture.responses);
+        assertEquals(3, capture.responses);
+        assertTrue(java.util.Arrays.equals(CHALLENGE, capture.challenge));
         var candidate = result.orElseThrow();
         assertEquals(7, candidate.interfaceIndex());
         assertEquals(LOCAL, candidate.localAddress());
@@ -47,8 +52,10 @@ class NpcapProbeTest {
                 return Optional.empty();
             }
         };
-        assertTrue(NpcapProbe.observe(() -> capture, active::get, 7, LOCAL, TARGET, LOCAL_MAC).isEmpty());
+        assertTrue(NpcapProbe.observe(() -> capture, active::get, 7, LOCAL, TARGET, LOCAL_MAC,
+                () -> CHALLENGE.clone()).isEmpty());
         assertFalse(capture.sent);
+        assertFalse(capture.echoSent);
         assertTrue(capture.closed);
     }
 
@@ -61,15 +68,73 @@ class NpcapProbeTest {
             }
         };
         IOException error = assertThrows(IOException.class,
-                () -> NpcapProbe.observe(() -> capture, () -> true, 7, LOCAL, TARGET, LOCAL_MAC));
+                () -> NpcapProbe.observe(() -> capture, () -> true, 7, LOCAL, TARGET, LOCAL_MAC,
+                        () -> CHALLENGE.clone()));
         assertEquals("Falha sintética", error.getMessage());
+        assertTrue(capture.closed);
+    }
+
+    @Test
+    void doesNotAcceptAnArpCandidateWithoutTheMatchingChallengeReply() throws IOException {
+        long startedAt = System.nanoTime();
+        FakeCapture capture = new FakeCapture() {
+            @Override
+            public Optional<NpcapNative.CapturedFrame> next() {
+                if (!sent) {
+                    return Optional.empty();
+                }
+                if (responses++ == 0) {
+                    return Optional.of(frame(REPLY));
+                }
+                if (echoSent) {
+                    return Optional.of(frame(IcmpEchoFramesTest.reply(
+                            LOCAL_MAC, TARGET_MAC, LOCAL, TARGET, CHALLENGE, false)));
+                }
+                return Optional.empty();
+            }
+        };
+        assertTrue(NpcapProbe.observe(() -> capture,
+                () -> System.nanoTime() - startedAt < WindowsScan.MAX_PROBE_DURATION.toNanos(),
+                7, LOCAL, TARGET, LOCAL_MAC, () -> CHALLENGE.clone()).isEmpty());
+        assertTrue(capture.sent);
+        assertTrue(capture.echoSent);
+        assertTrue(capture.closed);
+    }
+
+    @Test
+    void discardsChallengeRepliesAfterTheProbeControlExpires() throws IOException {
+        AtomicBoolean expired = new AtomicBoolean();
+        FakeCapture capture = new FakeCapture() {
+            private int reads;
+
+            @Override
+            public Optional<NpcapNative.CapturedFrame> next() {
+                if (!sent) {
+                    return Optional.empty();
+                }
+                if (reads++ == 0) {
+                    return Optional.of(frame(REPLY));
+                }
+                if (echoSent) {
+                    var lateReply = frame(IcmpEchoFramesTest.reply(
+                            LOCAL_MAC, TARGET_MAC, LOCAL, TARGET, challenge, true));
+                    expired.set(true);
+                    return Optional.of(lateReply);
+                }
+                return Optional.empty();
+            }
+        };
+        assertTrue(NpcapProbe.observe(() -> capture, () -> !expired.get(), 7, LOCAL, TARGET,
+                LOCAL_MAC, () -> CHALLENGE.clone()).isEmpty());
         assertTrue(capture.closed);
     }
 
     private static class FakeCapture implements NpcapProbe.Capture {
         boolean sent;
+        boolean echoSent;
         boolean closed;
         int responses;
+        byte[] challenge;
 
         @Override
         public void sendRequest(byte[] mac, Inet4Address local) throws IOException {
@@ -77,22 +142,46 @@ class NpcapProbeTest {
         }
 
         @Override
+        public void sendEchoRequest(byte[] localMac, byte[] targetMac, Inet4Address local,
+                                    byte[] challenge) {
+            echoSent = true;
+            this.challenge = challenge.clone();
+        }
+
+        @Override
         public Optional<NpcapNative.CapturedFrame> next() {
             if (!sent) {
                 return Optional.empty();
             }
-            Instant timestamp = Instant.now();
-            if (responses++ == 0) {
-                timestamp = timestamp.minusSeconds(1);
+            if (responses == 0) {
+                responses++;
+                Instant timestamp = Instant.now().minusSeconds(1);
+                return Optional.of(frame(REPLY, timestamp));
             }
-            return Optional.of(new NpcapNative.CapturedFrame(REPLY, timestamp.getEpochSecond(),
-                    timestamp.getNano() / 1_000));
+            if (responses == 1) {
+                responses++;
+                return Optional.of(frame(REPLY, Instant.now()));
+            }
+            if (echoSent) {
+                responses++;
+                return Optional.of(frame(IcmpEchoFramesTest.reply(
+                        LOCAL_MAC, TARGET_MAC, LOCAL, TARGET, challenge, true), Instant.now()));
+            }
+            return Optional.empty();
         }
 
         @Override
         public void close() {
             closed = true;
         }
+    }
+
+    private static NpcapNative.CapturedFrame frame(byte[] bytes) {
+        return frame(bytes, Instant.now());
+    }
+
+    private static NpcapNative.CapturedFrame frame(byte[] bytes, Instant timestamp) {
+        return new NpcapNative.CapturedFrame(bytes, timestamp.getEpochSecond(), timestamp.getNano() / 1_000);
     }
 
     private static Inet4Address ipv4(int a, int b, int c, int d) {

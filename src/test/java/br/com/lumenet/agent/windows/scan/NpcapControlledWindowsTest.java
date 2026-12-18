@@ -112,7 +112,8 @@ class NpcapControlledWindowsTest {
                 assertEquals(expectedMac, candidate.macAddress(), "MAC observado difere do esperado");
                 assertEquals(target, candidate.target());
                 assertEquals(network.getIndex(), candidate.interfaceIndex());
-                System.out.println("Resposta ARP compatível observada dentro do orçamento; sem confirmação de identidade.");
+                System.out.println("Resposta ICMP com desafio observada dentro do orçamento; "
+                        + "sem confirmação de identidade.");
             } catch (InterruptedException exception) {
                 if (attempt != null) {
                     attempt.cancel();
@@ -172,6 +173,7 @@ class NpcapControlledWindowsTest {
     private static final class NativeTrace {
         private final AtomicLong openNanos = new AtomicLong(-1);
         private final AtomicLong sendNanos = new AtomicLong(-1);
+        private final AtomicLong challengeNanos = new AtomicLong(-1);
         private final AtomicLong closeNanos = new AtomicLong(-1);
         private final AtomicInteger reads = new AtomicInteger();
 
@@ -186,6 +188,14 @@ class NpcapControlledWindowsTest {
                     long sentAt = System.nanoTime();
                     capture.sendRequest(mac, local);
                     sendNanos.set(System.nanoTime() - sentAt);
+                }
+
+                @Override
+                public void sendEchoRequest(byte[] localMac, byte[] targetMac, Inet4Address local,
+                                            byte[] challenge) throws IOException {
+                    long sentAt = System.nanoTime();
+                    capture.sendEchoRequest(localMac, targetMac, local, challenge);
+                    challengeNanos.set(System.nanoTime() - sentAt);
                 }
 
                 @Override
@@ -204,8 +214,10 @@ class NpcapControlledWindowsTest {
         }
 
         void report() {
-            System.out.printf("Etapas Npcap (ms; -1 = não concluída): abertura=%d, envio=%d, leituras=%d, fechamento=%d%n",
-                    millis(openNanos.get()), millis(sendNanos.get()), reads.get(), millis(closeNanos.get()));
+            System.out.printf("Etapas Npcap (ms; -1 = não concluída): abertura=%d, ARP=%d, desafio ICMP=%d, "
+                            + "leituras=%d, fechamento=%d%n",
+                    millis(openNanos.get()), millis(sendNanos.get()), millis(challengeNanos.get()),
+                    reads.get(), millis(closeNanos.get()));
         }
 
         private static long millis(long nanos) {
