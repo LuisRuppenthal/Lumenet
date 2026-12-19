@@ -23,6 +23,7 @@ import br.com.lumenet.agent.AgentEvidenceEnvelope;
 import br.com.lumenet.agent.windows.credential.WindowsCredentialStore;
 import br.com.lumenet.agent.windows.scan.WindowsScanExecutor;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -176,7 +177,7 @@ class AgentChannelClientTest {
     @Test
     void submitsEvidenceOnlyForThePersistedAgentBinding() throws Exception {
         store.data = binding(AGENT, SITE, SECRET);
-        var evidence = new AgentEvidenceEnvelope.Received(COMMAND, UUID.randomUUID(), AGENT, SITE,
+        var evidence = new AgentChannelClient.Evidence(COMMAND, UUID.randomUUID(), AGENT, SITE,
                 "192.0.2.10", "AA:BB:CC:DD:EE:01", 3, "192.0.2.2", "Ethernet",
                 NOW.plusSeconds(29));
         var client = client((path, data, secret) -> {
@@ -186,11 +187,17 @@ class AgentChannelClientTest {
             assertEquals(COMMAND.toString(), body.get("commandId").asText());
             assertEquals("192.0.2.10", body.get("address").asText());
             assertEquals(3, body.get("interfaceIndex").asInt());
+            var received = new ObjectMapper().registerModule(new JavaTimeModule())
+                    .readValue(data, AgentEvidenceEnvelope.Received.class);
+            assertEquals(new AgentEvidenceEnvelope.Received(evidence.commandId(), evidence.checkId(),
+                    evidence.agentId(), evidence.siteId(), evidence.address(), evidence.macAddress(),
+                    evidence.interfaceIndex(), evidence.localAddress(), evidence.networkInterface(),
+                    evidence.commandExpiresAt()), received);
             return empty();
         });
         client.reportEvidence(evidence);
 
-        var wrongAgent = new AgentEvidenceEnvelope.Received(COMMAND, evidence.checkId(), UUID.randomUUID(), SITE,
+        var wrongAgent = new AgentChannelClient.Evidence(COMMAND, evidence.checkId(), UUID.randomUUID(), SITE,
                 evidence.address(), evidence.macAddress(), evidence.interfaceIndex(), evidence.localAddress(),
                 evidence.networkInterface(), evidence.commandExpiresAt());
         assertThrows(IOException.class, () -> client.reportEvidence(wrongAgent));

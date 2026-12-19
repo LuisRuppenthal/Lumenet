@@ -12,7 +12,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-import br.com.lumenet.agent.AgentEvidenceEnvelope;
+import br.com.lumenet.agent.windows.scan.WindowsScanExecutor;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -131,7 +131,7 @@ public final class AgentChannelClient {
         });
     }
 
-    public synchronized void reportEvidence(AgentEvidenceEnvelope.Received evidence)
+    public synchronized void reportEvidence(Evidence evidence)
             throws IOException, InterruptedException {
         Objects.requireNonNull(evidence);
         store.withLock(() -> {
@@ -145,7 +145,7 @@ public final class AgentChannelClient {
     }
 
     public synchronized void reportEvidence(EvidenceCommand command,
-                                            br.com.lumenet.agent.windows.scan.WindowsScanExecutor.Observation observation,
+                                            WindowsScanExecutor.Observation observation,
                                             String networkInterface) throws IOException, InterruptedException {
         Objects.requireNonNull(command);
         Objects.requireNonNull(observation);
@@ -154,7 +154,7 @@ public final class AgentChannelClient {
                 || networkInterface == null || networkInterface.isBlank()) {
             throw invalidResponse();
         }
-        reportEvidence(new AgentEvidenceEnvelope.Received(command.commandId(), command.checkId(), command.agentId(),
+        reportEvidence(new Evidence(command.commandId(), command.checkId(), command.agentId(),
                 command.siteId(), observation.address(), observation.macAddress(), observation.interfaceIndex(),
                 observation.localAddress(), networkInterface, command.expiresAt()));
     }
@@ -459,6 +459,11 @@ public final class AgentChannelClient {
 
     public record EvidenceCommand(UUID commandId, UUID checkId, UUID agentId, UUID siteId, String targetCidr,
                                   String address, Instant issuedAt, Instant expiresAt) {
+    }
+
+    public record Evidence(UUID commandId, UUID checkId, UUID agentId, UUID siteId,
+                           String address, String macAddress, int interfaceIndex, String localAddress,
+                           String networkInterface, Instant commandExpiresAt) {
     }
 
     @FunctionalInterface
