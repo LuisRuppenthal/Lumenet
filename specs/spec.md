@@ -8,12 +8,13 @@ Dados, diagnósticos e intervenções também precisam ser organizados por clien
 
 ## Objetivo
 Evoluir o Lumenet de monitor de rede para plataforma de apoio ao diagnóstico e
-atendimento técnico, acessível pela web e futuramente por desktop e celular.
+atendimento técnico, acessível pela web e futuramente por desktop e celular,
+com uso local sem conta e sincronização opcional entre aparelhos da mesma conta.
 O monitoramento deve distinguir conectividade de identidade, sem depender de
 acesso ao roteador nem afirmar que outro dispositivo é o alvo cadastrado.
 
 ## Alcance e evolução
-Os requisitos RF e RN abaixo preservam a base existente; REQ-001 a REQ-046
+Os requisitos RF e RN abaixo preservam a base existente; REQ-001 a REQ-052
 descrevem o comportamento futuro e prevalecem quando indicarem mudança
 explícita. Não significam funcionalidades já implementadas. A ordem e as
 dependências estão no plano e nas tarefas. Enquanto uma etapa não for entregue,
@@ -27,10 +28,14 @@ resultados são indeterminados e não abrem nem fecham incidentes automaticament
 Essa limitação deve ser informada; a versão 1.0 não está automaticamente pronta
 para publicação apenas por esta decisão.
 
-Premissas: instalação existente preservada; primeiro um agente local Windows,
+Premissas: instalação existente preservada; agente local Windows opcional,
 sem exigir credenciais de roteador; web responsiva antes de aplicativos
 independentes; limites de latência configuráveis por dispositivo. A verificação
 de identidade por MAC é evidência local, não autenticação criptográfica.
+Uso sem conta, armazenamento no aparelho e sincronização são objetivos
+futuros, não capacidades da base atual. Sua arquitetura deve respeitar a
+constituição vigente; caso precise alterá-la, a decisão e a mudança da
+constituição ocorrem antes da implementação e em commit separado.
 
 ## Usuários
 - Administrador: cadastra dispositivos, envia logs e altera o sistema
@@ -462,10 +467,12 @@ de identidade por MAC é evidência local, não autenticação criptográfica.
   histórica RF-13b identificada como legada durante a transição.
 
 ### Agente local e troca de IP
-- REQ-010: oferecer agente local para Windows, instalado e vinculado
-  explicitamente por ADMIN a um local; o servidor mantém histórico e API, e
-  web, desktop e celular consultam a mesma fonte. Não exigir acesso ou
-  credenciais de administrador do roteador.
+- REQ-010: oferecer agente local opcional para Windows, instalado e vinculado
+  explicitamente por ADMIN a um local quando esse modo for escolhido; não
+  exigir sua instalação para uso local sem agente. O monitoramento contínuo
+  depende de um componente habilitado e de um computador ligado. Não exigir
+  acesso ou credenciais de administrador do roteador. A fonte e o escopo dos
+  dados locais e sincronizados seguem REQ-047 e REQ-048.
 - REQ-011: o agente informa seu estado, última comunicação, interfaces locais
   elegíveis e limitações; se estiver desligado ou desconectado, a interface
   informa o motivo e não apresenta confirmação baseada em evidência expirada.
@@ -583,7 +590,8 @@ de identidade por MAC é evidência local, não autenticação criptográfica.
 - REQ-034: planejar aplicativos desktop e mobile como clientes da API;
   não exigir que o celular descubra MACs nem que permaneça aberto para
   monitorar. Aplicativos instaláveis e notificações nativas são etapas
-  posteriores, sujeitos a avaliação de viabilidade.
+  posteriores, sujeitos a avaliação de viabilidade e aos requisitos de uso
+  local e sincronização opcional.
 - REQ-035: para qualquer novo recurso, manter segurança no servidor: acesso
   mínimo, segregação por local, auditoria de operações sensíveis, tratamento
   seguro de dados e segredos e confirmação explícita de ações potencialmente
@@ -621,6 +629,43 @@ de identidade por MAC é evidência local, não autenticação criptográfica.
 - REQ-046: ao reiniciar servidor ou agente, histórico e auditoria persistem;
   evidência antiga não é convertida em confirmação atual e a interface informa
   indisponibilidade até receber nova evidência válida.
+
+### Uso local, sincronização e planos
+- REQ-047: planejar acesso web, desktop e mobile com uso local sem criação de
+  conta online. Os dados devem persistir no aparelho quando o mecanismo da
+  plataforma permitir; informar riscos de limpeza, desinstalação ou perda do
+  aparelho e disponibilizar recuperação adequada ao modo escolhido. Não
+  prometer operação offline, persistência permanente ou recursos específicos
+  antes de comprová-los em cada plataforma.
+- REQ-048: oferecer sincronização opcional entre aparelhos autorizados da
+  mesma conta, sem misturar dados de contas diferentes. Uso local básico sem
+  sincronização não exige conta online. Antes da entrega, definir autenticação,
+  escopo dos dados, consentimento, tratamento de conflitos, falhas, exclusão,
+  recuperação e comportamento sem conexão; proteger dados em trânsito e em
+  repouso e testar isolamento e recuperação. Não decidir aqui que sincronização
+  é paga.
+- REQ-049: permitir que o usuário escolha monitoramento em segundo plano
+  quando o ambiente suportar; sem essa opção, não prometer verificações com o
+  aplicativo fechado. Explicar necessidade de processo ou agente habilitado,
+  computador ligado e limitações de navegador e sistemas móveis. Ausência ou
+  suspensão do componente não comprova queda nem identidade.
+- REQ-050: uma conta online pode identificar direitos de uso da versão paga,
+  sem tornar conta obrigatória para o uso local básico. Recursos de cada plano,
+  provedor de pagamento, validação de direitos e comportamento sem conexão
+  dependem de decisão posterior; não anunciar cobrança ou direitos ainda não
+  implementados.
+- REQ-051: antes de implementar o uso sem conta, definir e testar a autorização
+  local para operações administrativas, política de CIDRs, auditoria e
+  proteção dos dados, sem dispensar controles vigentes ou expor a API. Manter
+  autenticação e criptografia no vínculo do agente; reavaliar mTLS somente com
+  decisão de segurança e validação de alternativa. O protocolo atual permanece
+  inalterado até então.
+- REQ-052: agente, Docker e infraestrutura central não são exigências
+  universais para o usuário final. Antes de publicar cada modo, documentar
+  suas dependências e limitações e validar instalação e comunicação reais
+  quando houver agente; validar a implantação Docker Desktop atualmente
+  prevista enquanto for suportada e não presumir acesso do contêiner à rede
+  física.
 
 ## Casos de borda
 - Nome de dispositivo já em uso: recusar o cadastro e explicar o motivo
@@ -701,7 +746,7 @@ de identidade por MAC é evidência local, não autenticação criptográfica.
   quebrar a página
 
 ## Fora de escopo
-- Até a entrega das etapas descritas em REQ-001 a REQ-046, os recursos novos
+- Até a entrega das etapas descritas em REQ-001 a REQ-052, os recursos novos
   são planejados, não funcionalidades existentes. Esta seção descreve limites
   da base atual, não exclusões permanentes da evolução.
 - Logs em tempo real (streaming) e mais de um formato de log
