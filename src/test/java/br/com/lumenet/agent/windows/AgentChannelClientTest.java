@@ -19,8 +19,10 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import br.com.lumenet.agent.AgentEvidenceEnvelope;
 import br.com.lumenet.agent.windows.credential.WindowsCredentialStore;
+import br.com.lumenet.agent.windows.scan.WindowsScanExecutor;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -169,6 +171,60 @@ class AgentChannelClientTest {
         byte[] expired = new String(scan, StandardCharsets.UTF_8)
                 .replace(NOW.plusSeconds(29).toString(), NOW.toString()).getBytes(StandardCharsets.UTF_8);
         assertThrows(IOException.class, client((path, data, secret) -> ok(expired))::claimNextScan);
+    }
+
+    @Test
+    void submitsEvidenceOnlyForThePersistedAgentBinding() throws Exception {
+        store.data = binding(AGENT, SITE, SECRET);
+        var evidence = new AgentEvidenceEnvelope.Received(COMMAND, UUID.randomUUID(), AGENT, SITE,
+                "192.0.2.10", "AA:BB:CC:DD:EE:01", 3, "192.0.2.2", "Ethernet",
+                NOW.plusSeconds(29));
+        var client = client((path, data, secret) -> {
+            assertEquals("/agent-channel/evidence", path);
+            assertEquals(SECRET, secret);
+            var body = JSON.readTree(data);
+            assertEquals(COMMAND.toString(), body.get("commandId").asText());
+            assertEquals("192.0.2.10", body.get("address").asText());
+            assertEquals(3, body.get("interfaceIndex").asInt());
+            return empty();
+        });
+        client.reportEvidence(evidence);
+
+        var wrongAgent = new AgentEvidenceEnvelope.Received(COMMAND, evidence.checkId(), UUID.randomUUID(), SITE,
+                evidence.address(), evidence.macAddress(), evidence.interfaceIndex(), evidence.localAddress(),
+                evidence.networkInterface(), evidence.commandExpiresAt());
+        assertThrows(IOException.class, () -> client.reportEvidence(wrongAgent));
+    }
+
+    @Test
+    void claimsEvidenceOnceAndReportsTheObservedInterfaceAndMac() throws Exception {
+        store.data = binding(AGENT, SITE, SECRET);
+        AtomicInteger calls = new AtomicInteger();
+        var client = client((path, data, secret) -> {
+            assertEquals(SECRET, secret);
+            int call = calls.incrementAndGet();
+            if (call == 1) {
+                assertEquals("/agent-channel/commands/next", path);
+                return ok(command(AGENT, NOW.plusSeconds(29)));
+            }
+            if (call == 2) {
+                assertEquals("/agent-channel/evidence", path);
+                var body = JSON.readTree(data);
+                assertEquals("192.0.2.1", body.get("address").asText());
+                assertEquals("AA:BB:CC:DD:EE:01", body.get("macAddress").asText());
+                assertEquals("192.0.2.2", body.get("localAddress").asText());
+                return empty();
+            }
+            return ok(command(AGENT, NOW.plusSeconds(29)));
+        });
+
+        var command = client.claimNextEvidenceCommand().orElseThrow();
+        assertEquals(AGENT, command.agentId());
+        assertEquals(SITE, command.siteId());
+        client.reportEvidence(command, new WindowsScanExecutor.Observation(
+                1, "192.0.2.2", "192.0.2.1", "AA:BB:CC:DD:EE:01", NOW), "Ethernet");
+        assertThrows(IOException.class, client::claimNextEvidenceCommand);
+        assertEquals(3, calls.get());
     }
 
     @Test

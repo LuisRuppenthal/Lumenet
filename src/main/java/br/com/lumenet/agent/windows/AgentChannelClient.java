@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
+import br.com.lumenet.agent.AgentEvidenceEnvelope;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -104,6 +105,10 @@ public final class AgentChannelClient {
         return store.withLock(this::rejectNextCommandLocked);
     }
 
+    public synchronized Optional<EvidenceCommand> claimNextEvidenceCommand() throws IOException, InterruptedException {
+        return store.withLock(this::claimNextEvidenceCommandLocked);
+    }
+
     public synchronized Optional<ScanCommand> claimNextScan() throws IOException, InterruptedException {
         return store.withLock(this::claimNextScanLocked);
     }
@@ -126,6 +131,48 @@ public final class AgentChannelClient {
         });
     }
 
+    public synchronized void reportEvidence(AgentEvidenceEnvelope.Received evidence)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(evidence);
+        store.withLock(() -> {
+            Binding binding = requireBinding();
+            if (!binding.agentId().equals(evidence.agentId()) || !binding.siteId().equals(evidence.siteId())) {
+                throw invalidResponse();
+            }
+            send("/agent-channel/evidence", evidence, binding.secret(), 204);
+            return null;
+        });
+    }
+
+    public synchronized void reportEvidence(EvidenceCommand command,
+                                            br.com.lumenet.agent.windows.scan.WindowsScanExecutor.Observation observation,
+                                            String networkInterface) throws IOException, InterruptedException {
+        Objects.requireNonNull(command);
+        Objects.requireNonNull(observation);
+        if (!command.address().equals(observation.address())
+                || command.address().equals(observation.localAddress())
+                || networkInterface == null || networkInterface.isBlank()) {
+            throw invalidResponse();
+        }
+        reportEvidence(new AgentEvidenceEnvelope.Received(command.commandId(), command.checkId(), command.agentId(),
+                command.siteId(), observation.address(), observation.macAddress(), observation.interfaceIndex(),
+                observation.localAddress(), networkInterface, command.expiresAt()));
+    }
+
+    public synchronized void reportEvidenceFailure(EvidenceCommand command) throws IOException, InterruptedException {
+        Objects.requireNonNull(command);
+        store.withLock(() -> {
+            Binding binding = requireBinding();
+            if (!binding.agentId().equals(command.agentId()) || !binding.siteId().equals(command.siteId())) {
+                throw invalidResponse();
+            }
+            send("/agent-channel/commands/failure",
+                    new Failure(binding.agentId(), binding.siteId(), command.commandId(),
+                            command.expiresAt(), "UNAVAILABLE"), binding.secret(), 204);
+            return null;
+        });
+    }
+
     public synchronized void finishScan(ScanCommand command) throws IOException, InterruptedException {
         Objects.requireNonNull(command);
         store.withLock(() -> {
@@ -140,11 +187,24 @@ public final class AgentChannelClient {
     }
 
     private boolean rejectNextCommandLocked() throws IOException, InterruptedException {
+        Optional<EvidenceCommand> command = claimNextEvidenceCommandLocked();
+        if (command.isEmpty()) {
+            return false;
+        }
+        Binding binding = requireBinding();
+        EvidenceCommand claimed = command.orElseThrow();
+        send("/agent-channel/commands/failure",
+                new Failure(binding.agentId(), binding.siteId(), claimed.commandId(),
+                        claimed.expiresAt(), "UNAVAILABLE"), binding.secret(), 204);
+        return true;
+    }
+
+    private Optional<EvidenceCommand> claimNextEvidenceCommandLocked() throws IOException, InterruptedException {
         Binding binding = requireBinding();
         AgentSecureTransport.Response response = request("/agent-channel/commands/next",
                 new Identity(binding.agentId(), binding.siteId()), binding.secret());
         if (response.statusCode() == 204 && response.body().length == 0) {
-            return false;
+            return Optional.empty();
         }
         if (response.statusCode() != 200) {
             throw invalidResponse();
@@ -156,9 +216,9 @@ public final class AgentChannelClient {
             throw invalidResponse();
         }
         UUID commandId = uuid(command, "commandId");
-        uuid(command, "checkId");
-        text(command, "targetCidr");
-        text(command, "address");
+        UUID checkId = uuid(command, "checkId");
+        String targetCidr = text(command, "targetCidr");
+        String address = text(command, "address");
         Instant issued = instant(command, "issuedAt");
         Instant expires = instant(command, "expiresAt");
         Instant now = clock.instant();
@@ -180,10 +240,8 @@ public final class AgentChannelClient {
         consumed.put(commandId, expires);
         save(new Binding(binding.agentId(), binding.siteId(), binding.secret(), binding.expiresAt(), now, consumed),
                 "Não foi possível registrar o comando; operação recusada");
-        send("/agent-channel/commands/failure",
-                new Failure(binding.agentId(), binding.siteId(), commandId, expires, "UNAVAILABLE"),
-                binding.secret(), 204);
-        return true;
+        return Optional.of(new EvidenceCommand(commandId, checkId, binding.agentId(), binding.siteId(),
+                targetCidr, address, issued, expires));
     }
 
     private Optional<ScanCommand> claimNextScanLocked() throws IOException, InterruptedException {
@@ -397,6 +455,10 @@ public final class AgentChannelClient {
 
     public record ScanCommand(UUID commandId, UUID agentId, UUID siteId, String targetCidr,
                               Instant issuedAt, Instant expiresAt) {
+    }
+
+    public record EvidenceCommand(UUID commandId, UUID checkId, UUID agentId, UUID siteId, String targetCidr,
+                                  String address, Instant issuedAt, Instant expiresAt) {
     }
 
     @FunctionalInterface

@@ -27,6 +27,16 @@ import br.com.lumenet.auth.JwtTokenService;
 import br.com.lumenet.agent.windows.AgentChannelClient;
 import br.com.lumenet.agent.windows.AgentChannelTestSupport;
 import br.com.lumenet.agent.windows.WindowsAgentStatus;
+import br.com.lumenet.agent.windows.WindowsNetworkInterfaces;
+import br.com.lumenet.check.CheckOutcome;
+import br.com.lumenet.check.CheckRecordingService;
+import br.com.lumenet.check.CheckResultRepository;
+import br.com.lumenet.check.TcpCheckOutcome;
+import br.com.lumenet.device.CheckType;
+import br.com.lumenet.device.Device;
+import br.com.lumenet.device.DeviceRepository;
+import br.com.lumenet.device.DeviceType;
+import br.com.lumenet.device.TargetPolicyService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.Filter;
@@ -91,6 +101,16 @@ class AgentEndpointIntegrationTest {
     private AgentBindingService bindings;
     @Autowired
     private AgentStatusService statusService;
+    @Autowired
+    private AgentEvidenceCheckService evidenceChecks;
+    @Autowired
+    private CheckRecordingService recording;
+    @Autowired
+    private CheckResultRepository checks;
+    @Autowired
+    private DeviceRepository devices;
+    @Autowired
+    private TargetPolicyService targetPolicy;
     @Autowired
     private JdbcTemplate jdbc;
     private MockMvc admin;
@@ -240,6 +260,42 @@ class AgentEndpointIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
+    @Test
+    void evidenceChannelAuthenticatesAndUpdatesOnlyItsCorrelatedCheck() throws Exception {
+        targetPolicy.addCidr("192.0.24.0/24", "integration-user");
+        var binding = bindings.pair(AppUserRole.ADMIN, "integration-user");
+        var challenge = statusService.issueChallenge(binding.agentId(), binding.siteId(), binding.secret());
+        var network = new WindowsNetworkInterfaces.LocalInterface("ethernet", "Ethernet", 1, true, false,
+                java.util.List.of(new WindowsNetworkInterfaces.Ipv4Address("192.0.24.2", 24)));
+        var inventory = new WindowsAgentStatus.Report(challenge.issuedAt(),
+                WindowsAgentStatus.NetworkState.IPV4_CANDIDATE_PRESENT, java.util.List.of(network));
+        statusService.acceptInventory(binding.agentId(), binding.siteId(), binding.secret(), challenge.id(), inventory);
+
+        Device device = devices.save(new Device("Evidence endpoint " + UUID.randomUUID(), "192.0.24.10",
+                "AA:BB:CC:DD:EE:01", DeviceType.SERVER, CheckType.TCP, 443, null, null, 10, 1000));
+        Instant now = Instant.now();
+        var check = recording.record(device, now, TcpCheckOutcome.successful(5, "192.0.24.10"), now);
+        var command = evidenceChecks.issue(binding.agentId(), check.getId());
+        var evidence = new AgentEvidenceEnvelope.Received(command.commandId(), check.getId(), binding.agentId(),
+                binding.siteId(), command.address(), "AA:BB:CC:DD:EE:01", 1, "192.0.24.2",
+                "ethernet", command.expiresAt());
+        String path = "/agent-channel/evidence";
+        String body = mapper.writeValueAsString(evidence);
+
+        channel.perform(proxy(post(path), path).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+        channel.perform(proxy(post(path), path).header("Authorization", "Bearer " + binding.secret())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNoContent());
+        channel.perform(proxy(post(path), path).header("Authorization", "Bearer " + binding.secret())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+
+        var updated = checks.findById(check.getId()).orElseThrow();
+        assertEquals(CheckOutcome.CONFIRMED_SUCCESS, updated.getOutcome());
+        assertEquals(check.getId(), updated.getEvidenceCheckId());
     }
 
     @Test

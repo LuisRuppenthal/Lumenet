@@ -111,10 +111,7 @@ public class AgentCommandService {
     private static void validate(AgentAuthorization.Binding binding, UUID siteId, StoredCommand command,
                                  Instant now, AllowedTargetPolicy policy) {
         AgentAuthorization.requireValid(binding, binding.credentialHash(), siteId, command.authorization(), now);
-        var issued = command.issued();
-        AgentEvidenceEnvelope.validate(issued, new AgentEvidenceEnvelope.Received(issued.commandId(),
-                issued.checkId(), issued.agentId(), issued.siteId(), issued.address(), "validação",
-                issued.expiresAt()), now, policy);
+        AgentEvidenceEnvelope.validateIssued(command.issued(), now, policy);
     }
 
     private static StoredCommand mapCommand(java.sql.ResultSet rs, int row) throws java.sql.SQLException {

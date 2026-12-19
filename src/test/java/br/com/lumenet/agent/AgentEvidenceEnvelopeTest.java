@@ -35,7 +35,8 @@ class AgentEvidenceEnvelopeTest {
         var tooLong = new AgentEvidenceEnvelope.Issued(COMMAND, CHECK, AGENT, SITE,
                 "192.0.2.0/24", "192.0.2.10", ISSUED_AT, ISSUED_AT.plusSeconds(31));
         reject(tooLong, new AgentEvidenceEnvelope.Received(COMMAND, CHECK, AGENT, SITE,
-                "192.0.2.10", "Ethernet", tooLong.expiresAt()), ISSUED_AT, POLICY);
+                "192.0.2.10", "AA:BB:CC:DD:EE:01", 1, "192.0.2.2",
+                "Ethernet", tooLong.expiresAt()), ISSUED_AT, POLICY);
     }
 
     @Test
@@ -43,22 +44,32 @@ class AgentEvidenceEnvelopeTest {
         reject(ISSUED, received("192.0.2.11"), ISSUED_AT, POLICY);
         reject(ISSUED, received("192.0.2.010"), ISSUED_AT, POLICY);
         reject(ISSUED, new AgentEvidenceEnvelope.Received(COMMAND, UUID.randomUUID(), AGENT, SITE,
-                "192.0.2.10", "Ethernet", ISSUED.expiresAt()), ISSUED_AT, POLICY);
+                "192.0.2.10", "AA:BB:CC:DD:EE:01", 1, "192.0.2.2",
+                "Ethernet", ISSUED.expiresAt()), ISSUED_AT, POLICY);
         reject(ISSUED, new AgentEvidenceEnvelope.Received(COMMAND, CHECK, AGENT, UUID.randomUUID(),
-                "192.0.2.10", "Ethernet", ISSUED.expiresAt()), ISSUED_AT, POLICY);
+                "192.0.2.10", "AA:BB:CC:DD:EE:01", 1, "192.0.2.2",
+                "Ethernet", ISSUED.expiresAt()), ISSUED_AT, POLICY);
         reject(ISSUED, new AgentEvidenceEnvelope.Received(COMMAND, CHECK, AGENT, SITE,
-                "192.0.2.10", " ", ISSUED.expiresAt()), ISSUED_AT, POLICY);
+                "192.0.2.10", "AA:BB:CC:DD:EE:01", 1, "192.0.2.2",
+                " ", ISSUED.expiresAt()), ISSUED_AT, POLICY);
         reject(ISSUED, new AgentEvidenceEnvelope.Received(COMMAND, CHECK, AGENT, SITE,
-                "192.0.2.10", "Ethernet", ISSUED.expiresAt().plusSeconds(1)), ISSUED_AT, POLICY);
+                "192.0.2.10", "AA:BB:CC:DD:EE:01", 1, "192.0.2.2",
+                "Ethernet", ISSUED.expiresAt().plusSeconds(1)), ISSUED_AT, POLICY);
         reject(ISSUED, received("192.0.2.10"), ISSUED_AT, new AllowedTargetPolicy());
         var outside = new AgentEvidenceEnvelope.Issued(COMMAND, CHECK, AGENT, SITE,
                 "192.0.2.0/24", "192.0.3.10", ISSUED_AT, ISSUED_AT.plusSeconds(30));
         reject(outside, received("192.0.3.10"), ISSUED_AT, POLICY);
+        var noMac = new AgentEvidenceEnvelope.Received(COMMAND, CHECK, AGENT, SITE,
+                "192.0.2.10", "invalid", 1, "192.0.2.2", "Ethernet", ISSUED.expiresAt());
+        reject(ISSUED, noMac, ISSUED_AT, POLICY);
+        var noLocalAddress = new AgentEvidenceEnvelope.Received(COMMAND, CHECK, AGENT, SITE,
+                "192.0.2.10", "AA:BB:CC:DD:EE:01", 0, "bad", "Ethernet", ISSUED.expiresAt());
+        reject(ISSUED, noLocalAddress, ISSUED_AT, POLICY);
     }
 
     private static AgentEvidenceEnvelope.Received received(String address) {
         return new AgentEvidenceEnvelope.Received(COMMAND, CHECK, AGENT, SITE, address,
-                "Ethernet", ISSUED.expiresAt());
+                "AA:BB:CC:DD:EE:01", 1, "192.0.2.2", "Ethernet", ISSUED.expiresAt());
     }
 
     private static void reject(AgentEvidenceEnvelope.Issued issued, AgentEvidenceEnvelope.Received received,

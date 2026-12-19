@@ -23,7 +23,8 @@ public final class AgentEvidenceEnvelope {
     }
 
     public record Received(UUID commandId, UUID checkId, UUID agentId, UUID siteId,
-                           String address, String networkInterface, Instant commandExpiresAt) {
+                           String address, String macAddress, int interfaceIndex, String localAddress,
+                           String networkInterface, Instant commandExpiresAt) {
     }
 
     public record Validated(Instant issuedAt, Instant receivedAt, Instant validatedAt, Duration maximumAge) {
@@ -31,27 +32,50 @@ public final class AgentEvidenceEnvelope {
 
     public static Validated validate(Issued issued, Received received, Instant serverReceivedAt,
                                      AllowedTargetPolicy policy) {
-        if (issued == null || received == null || serverReceivedAt == null || policy == null
-                || issued.commandId() == null || issued.checkId() == null || issued.agentId() == null
-                || issued.siteId() == null || issued.issuedAt() == null || issued.expiresAt() == null
+        validateIssued(issued, serverReceivedAt, policy);
+        if (received == null
                 || !issued.commandId().equals(received.commandId())
                 || !issued.checkId().equals(received.checkId())
                 || !issued.agentId().equals(received.agentId())
                 || !issued.siteId().equals(received.siteId())
-                || !issued.siteId().equals(AgentBindingService.DEFAULT_SITE)
                 || !issued.expiresAt().equals(received.commandExpiresAt())
                 || received.networkInterface() == null || received.networkInterface().isBlank()
                 || received.networkInterface().length() > 255
-                || !issued.expiresAt().isAfter(issued.issuedAt())
-                || Duration.between(issued.issuedAt(), issued.expiresAt()).compareTo(MAX_LIFETIME) > 0
-                || serverReceivedAt.isBefore(issued.issuedAt())
-                || !serverReceivedAt.isBefore(issued.expiresAt())
+                || received.interfaceIndex() <= 0
+                || received.macAddress() == null
+                || !received.macAddress().matches("(?i)[0-9a-f]{2}([:-][0-9a-f]{2}){5}")
+                || !isIpv4(received.localAddress())
                 || !sameAddressInCidr(issued.address(), received.address(), issued.targetCidr())
-                || !policy.isCidrAllowed(issued.targetCidr())) {
+                ) {
             throw new AgentSecurityException("Evidência ou comando inválido, expirado ou não autorizado");
         }
         return new Validated(issued.issuedAt(), serverReceivedAt, serverReceivedAt,
                 Duration.between(issued.issuedAt(), serverReceivedAt));
+    }
+
+    public static void validateIssued(Issued issued, Instant serverNow, AllowedTargetPolicy policy) {
+        if (issued == null || serverNow == null || policy == null
+                || issued.commandId() == null || issued.checkId() == null || issued.agentId() == null
+                || issued.siteId() == null || issued.issuedAt() == null || issued.expiresAt() == null
+                || !issued.siteId().equals(AgentBindingService.DEFAULT_SITE)
+                || !issued.expiresAt().isAfter(issued.issuedAt())
+                || Duration.between(issued.issuedAt(), issued.expiresAt()).compareTo(MAX_LIFETIME) > 0
+                || serverNow.isBefore(issued.issuedAt()) || !serverNow.isBefore(issued.expiresAt())
+                || !isIpv4(issued.address())
+                || !sameAddressInCidr(issued.address(), issued.address(), issued.targetCidr())
+                || !policy.isCidrAllowed(issued.targetCidr())) {
+            throw new AgentSecurityException("Evidência ou comando inválido, expirado ou não autorizado");
+        }
+    }
+
+    static boolean directlyConnected(String address, String localAddress, int prefixLength) {
+        Long remote = ipv4(address);
+        Long local = ipv4(localAddress);
+        if (remote == null || local == null || prefixLength < 0 || prefixLength > 32) {
+            return false;
+        }
+        long mask = prefixLength == 0 ? 0 : (0xffffffffL << (32 - prefixLength)) & 0xffffffffL;
+        return (remote & mask) == (local & mask);
     }
 
     private static boolean sameAddressInCidr(String expected, String actual, String cidr) {
@@ -93,5 +117,9 @@ public final class AgentEvidenceEnvelope {
             result = (result << 8) | octet;
         }
         return result;
+    }
+
+    private static boolean isIpv4(String address) {
+        return ipv4(address) != null;
     }
 }

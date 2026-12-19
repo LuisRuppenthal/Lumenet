@@ -132,6 +132,15 @@ nem expô-las em URL:
 - `POST /agent-channel/status/challenge` recebe `agentId` e `siteId`;
   `POST /agent-channel/status/inventory` recebe os mesmos campos, `challengeId`
   e `report`. Ambos exigem a credencial individual no cabeçalho Bearer.
+- `POST /agent-channel/evidence` recebe `commandId`, `checkId`, `agentId`,
+  `siteId`, `address`, `macAddress`, `interfaceIndex`, `localAddress`,
+  `networkInterface` e `commandExpiresAt`. O servidor confere o comando de uso
+  único, a credencial, o local, a política vigente, o IP da verificação e a
+  interface IPv4 diretamente conectada no inventário autenticado. A idade é
+  medida pelo servidor desde a emissão do comando e deve ser inferior a
+  30 segundos; o horário informado pelo agente não é usado para torná-la atual.
+  Só então a identidade e o resultado trivalorado da verificação são
+  atualizados atomicamente. MAC divergente permanece indeterminado.
 
 Os endpoints de comando também exigem `lumenet.agent.commands.enabled=true`,
 separadamente do canal; essa opção é `false` por padrão e destina-se somente

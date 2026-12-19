@@ -228,9 +228,7 @@ public class AgentBindingService {
         }
         var issued = new AgentEvidenceEnvelope.Issued(UUID.randomUUID(), checkId, agentId, siteId,
                 targetCidr, address, now, now.plus(COMMAND_LIFETIME));
-        AgentEvidenceEnvelope.validate(issued, new AgentEvidenceEnvelope.Received(
-                issued.commandId(), checkId, agentId, siteId, address, "emissão", issued.expiresAt()),
-                now, lockedPolicy);
+        AgentEvidenceEnvelope.validateIssued(issued, now, lockedPolicy);
         jdbc.update("""
                 INSERT INTO agent_command
                     (id, agent_id, site_id, target_cidr, issued_at_utc, expires_at_utc, check_id, target_ipv4)

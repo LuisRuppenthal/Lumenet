@@ -6,6 +6,7 @@ import br.com.lumenet.agent.windows.WindowsAgentStatus;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Min;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -21,10 +22,13 @@ import org.springframework.web.bind.annotation.RestController;
 class AgentChannelController {
     private final AgentBindingService bindings;
     private final AgentStatusService status;
+    private final AgentEvidenceCheckService evidence;
 
-    AgentChannelController(AgentBindingService bindings, AgentStatusService status) {
+    AgentChannelController(AgentBindingService bindings, AgentStatusService status,
+                           AgentEvidenceCheckService evidence) {
         this.bindings = bindings;
         this.status = status;
+        this.evidence = evidence;
     }
 
     @PostMapping("/pair")
@@ -59,6 +63,17 @@ class AgentChannelController {
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
+    @PostMapping("/evidence")
+    ResponseEntity<Void> evidence(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @Valid @RequestBody EvidenceRequest request) {
+        evidence.accept(credential(authorization), new AgentEvidenceEnvelope.Received(
+                request.commandId(), request.checkId(), request.agentId(), request.siteId(),
+                request.address(), request.macAddress(), request.interfaceIndex(), request.localAddress(),
+                request.networkInterface(), request.commandExpiresAt()));
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
     static String credential(String authorization) {
         if (authorization == null || !authorization.startsWith("Bearer ")) {
             throw new AgentSecurityException("Credencial de agente inválida ou ausente");
@@ -85,5 +100,11 @@ class AgentChannelController {
 
     record InventoryRequest(@NotNull UUID agentId, @NotNull UUID siteId, @NotNull UUID challengeId,
                             @NotNull WindowsAgentStatus.Report report) {
+    }
+
+    record EvidenceRequest(@NotNull UUID commandId, @NotNull UUID checkId, @NotNull UUID agentId,
+                           @NotNull UUID siteId, @NotBlank String address, @NotBlank String macAddress,
+                           @Min(1) int interfaceIndex, @NotBlank String localAddress,
+                           @NotBlank String networkInterface, @NotNull java.time.Instant commandExpiresAt) {
     }
 }

@@ -6,6 +6,15 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import br.com.lumenet.auth.AppUserRole;
+import br.com.lumenet.check.CheckOutcome;
+import br.com.lumenet.check.CheckRecordingService;
+import br.com.lumenet.check.CheckResultRepository;
+import br.com.lumenet.check.Connectivity;
+import br.com.lumenet.check.TcpCheckOutcome;
+import br.com.lumenet.device.CheckType;
+import br.com.lumenet.device.Device;
+import br.com.lumenet.device.DeviceRepository;
+import br.com.lumenet.device.DeviceType;
 import br.com.lumenet.device.TargetPolicyService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +52,66 @@ class AgentEvidenceIntegrationTest {
     @Autowired AgentBindingService service;
     @Autowired TargetPolicyService policy;
     @Autowired JdbcTemplate jdbc;
+    @Autowired AgentStatusService statusService;
+    @Autowired AgentEvidenceCheckService evidenceChecks;
+    @Autowired CheckRecordingService recording;
+    @Autowired CheckResultRepository checks;
+    @Autowired DeviceRepository devices;
+
+    @Test
+    void correlatedCurrentEvidenceUpdatesTheCheckOutcome() {
+        policy.addCidr("192.0.20.0/24", "admin");
+        var binding = service.pair(AppUserRole.ADMIN, "admin");
+        reportInventory(binding, "192.0.20.2");
+        var check = recordCheck("AA:BB:CC:DD:EE:01", "192.0.20.10");
+
+        var command = evidenceChecks.issue(binding.agentId(), check.getId());
+        evidenceChecks.accept(binding.secret(), response(command, "AA-BB-CC-DD-EE-01"));
+
+        var assessed = checks.findById(check.getId()).orElseThrow();
+        assertEquals(Connectivity.SUCCESS, assessed.getConnectivity());
+        assertEquals(CheckOutcome.CONFIRMED_SUCCESS, assessed.getOutcome());
+        assertEquals("192.0.20.10", assessed.getEvidenceAddress());
+        assertEquals(check.getId(), assessed.getEvidenceCheckId());
+        assertEquals("ethernet", assessed.getEvidenceInterface());
+        assertEquals(Boolean.TRUE, assessed.getEvidenceValid());
+        assertTrue(assessed.getEvidenceAgeMs() >= 0 && assessed.getEvidenceAgeMs() <= 30_000);
+    }
+
+    @Test
+    void mismatchRemainsIndeterminateAndUncorrelatedInterfaceRollsBackConsumption() {
+        policy.addCidr("192.0.21.0/24", "admin");
+        var binding = service.pair(AppUserRole.ADMIN, "admin");
+        reportInventory(binding, "192.0.21.2");
+        var check = recordCheck("AA:BB:CC:DD:EE:01", "192.0.21.10");
+
+        var invalidCommand = evidenceChecks.issue(binding.agentId(), check.getId());
+        var invalidInterface = response(invalidCommand, "AA:BB:CC:DD:EE:01", 2, "192.0.21.2");
+        assertThrows(AgentSecurityException.class,
+                () -> evidenceChecks.accept(binding.secret(), invalidInterface));
+        assertEquals(0, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM agent_command
+                WHERE id = ? AND consumed_at_utc IS NOT NULL
+                """, Integer.class, invalidCommand.commandId()));
+
+        var mismatchCommand = evidenceChecks.issue(binding.agentId(), check.getId());
+        evidenceChecks.accept(binding.secret(), response(mismatchCommand, "AA:BB:CC:DD:EE:02"));
+        var assessed = checks.findById(check.getId()).orElseThrow();
+        assertEquals(CheckOutcome.INDETERMINATE, assessed.getOutcome());
+        assertEquals("AA:BB:CC:DD:EE:02", assessed.getObservedMac());
+        assertEquals(Boolean.TRUE, assessed.getEvidenceValid());
+    }
+
+    @Test
+    void evidenceCannotBeIssuedForAnInterfaceThatDoesNotDirectlyReachTheCheckIp() {
+        policy.addCidr("192.0.22.0/24", "admin");
+        var binding = service.pair(AppUserRole.ADMIN, "admin");
+        reportInventory(binding, "192.0.21.2");
+        var check = recordCheck("AA:BB:CC:DD:EE:01", "192.0.22.10");
+
+        assertThrows(AgentSecurityException.class,
+                () -> evidenceChecks.issue(binding.agentId(), check.getId()));
+    }
 
     @Test
     void consumptionAndDatabaseOperationRollbackTogetherAndRejectReplay() {
@@ -102,7 +171,8 @@ class AgentEvidenceIntegrationTest {
                 }));
         UUID legacy = service.issueCommand(binding.agentId(), binding.siteId(), "198.18.0.0/24");
         var uncorrelated = new AgentEvidenceEnvelope.Received(legacy, UUID.randomUUID(), binding.agentId(),
-                binding.siteId(), "198.18.0.1", "Ethernet", command.expiresAt());
+                binding.siteId(), "198.18.0.1", "AA:BB:CC:DD:EE:01", 1, "198.18.0.2",
+                "Ethernet", command.expiresAt());
         assertThrows(AgentSecurityException.class,
                 () -> service.acceptEvidence(binding.secret(), uncorrelated, x -> {
                     throw new AssertionError("operação não deve executar");
@@ -168,8 +238,39 @@ class AgentEvidenceIntegrationTest {
         }
     }
 
-    private static AgentEvidenceEnvelope.Received response(AgentEvidenceEnvelope.Issued command) {
+    private static AgentEvidenceEnvelope.Received response(AgentEvidenceEnvelope.Issued command, String mac) {
         return new AgentEvidenceEnvelope.Received(command.commandId(), command.checkId(), command.agentId(),
-                command.siteId(), command.address(), "Ethernet", command.expiresAt());
+                command.siteId(), command.address(), mac, 1, command.address().substring(0,
+                command.address().lastIndexOf('.') + 1) + "2", "ethernet", command.expiresAt());
+    }
+
+    private static AgentEvidenceEnvelope.Received response(AgentEvidenceEnvelope.Issued command) {
+        return response(command, "AA:BB:CC:DD:EE:01");
+    }
+
+    private static AgentEvidenceEnvelope.Received response(AgentEvidenceEnvelope.Issued command, String mac,
+                                                           int interfaceIndex, String localAddress) {
+        return new AgentEvidenceEnvelope.Received(command.commandId(), command.checkId(), command.agentId(),
+                command.siteId(), command.address(), mac, interfaceIndex, localAddress,
+                "ethernet", command.expiresAt());
+    }
+
+    private void reportInventory(AgentBindingService.IssuedCredential binding, String localAddress) {
+        var challenge = statusService.issueChallenge(binding.agentId(), binding.siteId(), binding.secret());
+        var network = new br.com.lumenet.agent.windows.WindowsNetworkInterfaces.LocalInterface(
+                "ethernet", "Ethernet", 1, true, false,
+                java.util.List.of(new br.com.lumenet.agent.windows.WindowsNetworkInterfaces.Ipv4Address(
+                        localAddress, 24)));
+        var report = new br.com.lumenet.agent.windows.WindowsAgentStatus.Report(
+                challenge.issuedAt(), br.com.lumenet.agent.windows.WindowsAgentStatus.NetworkState
+                .IPV4_CANDIDATE_PRESENT, java.util.List.of(network));
+        statusService.acceptInventory(binding.agentId(), binding.siteId(), binding.secret(), challenge.id(), report);
+    }
+
+    private br.com.lumenet.check.CheckResult recordCheck(String mac, String address) {
+        Device device = devices.save(new Device("Evidence target " + UUID.randomUUID(), address, mac, DeviceType.SERVER,
+                CheckType.TCP, 443, null, null, 10, 1000));
+        var now = java.time.Instant.now();
+        return recording.record(device, now, TcpCheckOutcome.successful(5, address), now);
     }
 }

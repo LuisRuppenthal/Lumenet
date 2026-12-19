@@ -40,6 +40,9 @@ public class CheckResult {
     @Column(name = "error_message", length = 2048)
     private String errorMessage;
 
+    @Column(name = "checked_address", length = 45)
+    private String checkedAddress;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private Connectivity connectivity = Connectivity.UNKNOWN;
@@ -107,32 +110,57 @@ public class CheckResult {
                 device, checkedAtUtc, protocol.success(), protocol.latencyMs(),
                 protocol.errorMessage()
         );
+        result.checkedAddress = protocol.checkedAddress();
         result.connectivity = protocol.attempted()
                 ? (protocol.success() ? Connectivity.SUCCESS : Connectivity.FAILURE)
                 : Connectivity.NOT_CHECKED;
-        result.identityStatus = assessment.status();
-        result.outcomeReason = assessment.reason();
+        result.applyIdentityAssessment(assessment);
         if (!protocol.attempted()) {
             result.identityStatus = IdentityStatus.UNKNOWN;
             result.outcomeReason = CheckReason.TARGET_REJECTED;
+            result.outcome = CheckOutcome.INDETERMINATE;
         } else if (result.identityStatus == IdentityStatus.CONFIRMED) {
             result.outcome = protocol.success()
                     ? CheckOutcome.CONFIRMED_SUCCESS : CheckOutcome.CONFIRMED_FAILURE;
             result.outcomeReason = protocol.success()
                     ? CheckReason.IDENTITY_CONFIRMED : CheckReason.PROTOCOL_FAILURE;
         }
+        return result;
+    }
+
+    void applyIdentityAssessment(IdentityAssessment assessment) {
+        identityStatus = assessment.status();
+        outcomeReason = assessment.reason();
+        outcome = CheckOutcome.INDETERMINATE;
+        if (connectivity == Connectivity.NOT_CHECKED) {
+            identityStatus = IdentityStatus.UNKNOWN;
+            outcomeReason = CheckReason.TARGET_REJECTED;
+        } else if (identityStatus == IdentityStatus.CONFIRMED) {
+            outcome = connectivity == Connectivity.SUCCESS
+                    ? CheckOutcome.CONFIRMED_SUCCESS : CheckOutcome.CONFIRMED_FAILURE;
+            outcomeReason = connectivity == Connectivity.SUCCESS
+                    ? CheckReason.IDENTITY_CONFIRMED : CheckReason.PROTOCOL_FAILURE;
+        }
         IdentityEvidence evidence = assessment.evidence();
         if (evidence != null) {
-            result.observedMac = evidence.macAddress();
-            result.evidenceAddress = evidence.address();
-            result.evidenceCheckId = evidence.checkId();
-            result.evidenceAtUtc = evidence.observedAtUtc();
-            result.evidenceAgeMs = evidence.ageMeasuredByServer().toMillis();
-            result.evidenceValid = assessment.evidenceValid();
-            result.evidenceSource = evidence.source();
-            result.evidenceInterface = evidence.networkInterface();
+            observedMac = evidence.macAddress();
+            evidenceAddress = evidence.address();
+            evidenceCheckId = evidence.checkId();
+            evidenceAtUtc = evidence.observedAtUtc();
+            evidenceAgeMs = evidence.ageMeasuredByServer().toMillis();
+            evidenceValid = assessment.evidenceValid();
+            evidenceSource = evidence.source();
+            evidenceInterface = evidence.networkInterface();
+        } else {
+            observedMac = null;
+            evidenceAddress = null;
+            evidenceCheckId = null;
+            evidenceAtUtc = null;
+            evidenceAgeMs = null;
+            evidenceValid = null;
+            evidenceSource = null;
+            evidenceInterface = null;
         }
-        return result;
     }
 
     public UUID getId() {
@@ -161,6 +189,10 @@ public class CheckResult {
 
     public String getErrorMessage() {
         return errorMessage;
+    }
+
+    public String getCheckedAddress() {
+        return checkedAddress;
     }
 
     public Connectivity getConnectivity() {
