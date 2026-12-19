@@ -284,17 +284,34 @@ inexistente, 409 conflito, 413 corpo grande, 429 login bloqueado
 
 ## Evolução da plataforma
 
+### Corte da versão 1.0
+- Adiar agente Windows, recuperação automática por MAC, multicliente/locais e
+  alertas, bem como recursos dependentes enquanto seus pré-requisitos não
+  estiverem prontos. Não anunciar como disponível código parcial ou experimental.
+- Preservar o monitoramento e a consulta existentes sem relaxar a identidade:
+  a coleta permanece desabilitada, verificações sem evidência são
+  indeterminadas e não abrem nem fecham incidentes automaticamente. Documentar
+  essa limitação e usar edição manual de Host e DNS autorizado como alternativas.
+- A investigação T-56.4 foi concluída com resultado inconclusivo; a
+  comprovação da técnica e sua integração continuam separadamente pendentes.
+  Essa decisão de escopo não declara a versão 1.0 pronta nem altera os
+  requisitos de segurança da evolução futura.
+
 ### Princípios e implantação incremental
 - Primeiro corrigir a representação de identidade e o falso sucesso, depois
-  entregar o agente Windows, antes de acrescentar funcionalidades invasivas.
-- Servidor central mantém API, persistência, política, auditoria, incidentes e
-  autorização. O agente é um componente instalado na rede do local, faz
-  somente operações autorizadas e reporta evidências; clientes web, desktop e
-  mobile não fazem sondagens diretamente nem contêm regra de negócio.
+  entregar o agente Windows opcional, antes de acrescentar funcionalidades
+  invasivas que dele dependam.
+- Na arquitetura atual, o servidor mantém API, persistência, política,
+  auditoria, incidentes e autorização. O agente opcional é instalado na rede
+  do local, faz somente operações autorizadas e reporta evidências; clientes
+  web, desktop e mobile não fazem sondagens diretamente nem contêm regra de
+  negócio. A arquitetura do futuro modo local deve ser decidida antes de sua
+  implementação, sem presumir que o cliente substitua essas fronteiras.
 - Preservar a interface web atual, responsiva e sem framework. PWA,
   empacotamento desktop, aplicativo mobile e bibliotecas novas são opções
   futuras sujeitas a decisão justificada; não alterar a stack da constituição
-  sem decisão e mudança separada dela. Não prometer operação offline.
+  sem decisão e mudança separada dela. O uso local é um objetivo futuro; não
+  prometer operação offline ou persistência em cada plataforma sem validação.
 - Cada marco deve poder ser entregue e validado separadamente; recursos ainda
   não entregues não aparecem como disponíveis. O atendimento multicliente
   depende de isolamento testado, não apenas de um filtro visual.
@@ -324,18 +341,49 @@ inexistente, 409 conflito, 413 corpo grande, 429 login bloqueado
   tempo de TCP, HTTP e ICMP como medições intercambiáveis de qualidade.
 
 ### Agente Windows
+- O agente é opcional para o produto; quando instalado e utilizado, continua
+  sujeito a vínculo, privilégios mínimos, distribuição e validação seguros.
+  O monitoramento em segundo plano depende de componente habilitado e de
+  computador ligado; a ausência do agente nunca comprova identidade ou queda.
+- A validação completa T-56.7 fica adiada até a decisão arquitetural T-75 e
+  a conclusão ponta a ponta da T-56.6. Na T-56.6 o servidor já possui caminho
+  de aceitação de evidência, mas o agendador ainda não emite automaticamente
+  os comandos e o processo do agente ainda os rejeita como indisponíveis.
+  A observação controlada de um alvo não comprova o fluxo completo.
+- T-56.2: o pacote independente usa JDK 25 (`jpackage` em modo app-image)
+  e um pequeno serviço compilado com o .NET Framework do Windows, sem acesso
+  administrativo em execução. O serviço usa conta virtual dedicada; instalar
+  e atualizar exigem administrador local. O pacote ZIP é verificado por
+  assinatura CMS, cadeia de certificado de assinatura de código e impressão
+  digital previamente confirmada. A assinatura de distribuição depende de
+  certificado fornecido pelo mantenedor; pacotes não assinados são recusados.
+  Essas ferramentas são necessárias apenas à criação e operação do serviço
+  Windows e não acrescentam bibliotecas ao servidor.
 - Instalação e vínculo explícitos com o servidor, com credencial individual
   revogável, canal autenticado e criptografado, sem expor API à internet por
   padrão. Definir no desenho detalhado pareamento, armazenamento protegido,
   expiração, renovação, revogação, recuperação, privilégios e atualização antes
   da implementação; rejeitar comandos repetidos, expirados ou de outro local.
+  O mTLS da implementação atual permanece obrigatório nela; uma alternativa
+  só pode substituí-lo após decisão de segurança e validação equivalentes.
 - Descoberta ativa IPv4 e resolução de vizinhos devem ser validadas no Windows
   com dispositivos reais e dados sintéticos, em diferentes interfaces. Medir
   idade e origem da evidência; não assumir que ICMP ou ARP respondem sempre.
   A implementação deve respeitar os limites de REQ-013 e informar resultado
   incompleto; nenhuma correspondência parcial pode atualizar Host.
-- A configuração Docker existente permanece: não presumir que `network_mode:
-  host` em Docker Desktop fornece acesso à camada 2 da rede física. O agente
+- T-56.4 avaliou Npcap para captura e envio de quadros ARP sem depender de cache;
+  a investigação não comprovou evidência atual nem aprovou a técnica. A
+  comprovação fica na T-56.4a antes de qualquer integração de coleta.
+  o driver e suas bibliotecas seriam uma dependência Windows externa, não uma
+  biblioteca do servidor. Sua adoção depende de validar a licença aplicável,
+  a distribuição, o acesso da conta de serviço e os riscos de acesso de outros
+  usuários ao driver. Não instalar, redistribuir ou alterar permissões como
+  parte da avaliação. A API não garante prazo para o envio: o orçamento de
+  espera não comprova término nativo, e a reserva deve permanecer ocupada até
+  a confirmação desse término, inclusive após cancelamento e reinício.
+- Docker não é pré-requisito universal do usuário final. Validar com o agente
+  real a implantação Docker Desktop atualmente prevista enquanto suportada;
+  não presumir que `network_mode: host` fornece acesso à camada 2 da rede física. O agente
   enxerga sua própria rede; o servidor aceita somente evidências vinculadas ao
   agente, local, comando e política atuais.
 - Na mudança de faixa, propor CIDR ao ADMIN sem autorizar nem sondar. A
@@ -359,6 +407,28 @@ inexistente, 409 conflito, 413 corpo grande, 429 login bloqueado
   cliente como se fosse uma fronteira de segurança. Integrações, alertas,
   credenciais e relatórios devem nascer escopados, não ser adaptados depois.
 
+### Uso local, sincronização e planos
+- O objetivo futuro é uso sem conta online, com dados persistidos no aparelho,
+  e conta opcional para sincronizar somente aparelhos autorizados da mesma
+  conta e identificar direitos da versão paga. A conta, o serviço de
+  sincronização, os planos e os meios de cobrança ainda não estão definidos.
+- T-75 deve decidir onde residem dados e regras de negócio em web, desktop e
+  mobile, como a API e o PostgreSQL existentes são preservados ou evoluídos,
+  e como autorização administrativa e CIDRs auditados funcionam sem conta
+  online. Se a decisão exigir mudar a constituição, alterá-la em commit
+  separado antes da implementação; não usar armazenamento do navegador como
+  autorização nem como garantia de retenção.
+- Antes da sincronização, definir escopo, consentimento, autenticação,
+  isolamento entre contas, conflitos, perda ou exclusão de dados, recuperação
+  e funcionamento sem conexão. Assegurar proteção em trânsito e em repouso e
+  testar falhas, desconexão e acessos cruzados. Não vincular a sincronização
+  a um plano pago sem decisão explícita.
+- Monitoramento em segundo plano é opcional e depende de suporte da plataforma
+  e componente ativo. Navegador e sistemas móveis podem suspender o processo;
+  exibir essas limitações e não substituir evidência ausente por sucesso.
+  Definir validação de direitos pagos e seu comportamento sem conexão antes de
+  implementar cobrança, sem tornar login requisito do modo local básico.
+
 ### Funcionalidades posteriores
 - Alertas: modelar eventos e entrega desacoplados, idempotência, limite de
   repetição, recuperação e falha observável. Começar por e-mail/Telegram;
@@ -380,7 +450,7 @@ inexistente, 409 conflito, 413 corpo grande, 429 login bloqueado
 - Ordem de serviço e PDF: escopar ao local, separar observação de evidência e
   incluir comparação antes/depois; gerar sem dados sensíveis desnecessários.
 - Mobile: primeiro modo campo web responsivo; avaliar PWA e aplicações nativas
-  depois de validar uso. O agente permanece independente do aplicativo.
+  depois de validar uso. O agente opcional permanece independente do aplicativo.
 
 ### Riscos e validação por marco
 - MAC ausente, cache antigo, falsificação, rede isolada e scan parcial: estado

@@ -1,9 +1,9 @@
 # Lumenet
 
 O Lumenet é uma aplicação de monitoramento de rede baseada em Spring Boot.
-Ela cadastra dispositivos, verifica sua disponibilidade por TCP, HTTP ou ICMP,
-abre incidentes após falhas consecutivas e permite correlacionar os incidentes
-com logs de rede enviados por uma integração.
+Ela cadastra dispositivos, verifica conectividade por TCP, HTTP ou ICMP e
+permite consultar incidentes e correlacioná-los com logs enviados por uma
+integração.
 
 A interface web usa HTML, CSS e JavaScript puros e é servida pela própria
 aplicação. PostgreSQL guarda os dados e o Flyway aplica as migrações.
@@ -14,8 +14,9 @@ aplicação. PostgreSQL guarda os dados e o Flyway aplica as migrações.
 
 - Cadastro, edição, consulta e desativação de dispositivos.
 - Verificações TCP, HTTP e ICMP com intervalo e tempo limite configuráveis.
-- Incidente aberto após três falhas consecutivas e fechado na primeira
-  recuperação.
+- Incidentes e logs correlacionados podem ser consultados. Sem evidência atual
+  de identidade, os resultados são indeterminados e não abrem nem fecham
+  incidentes automaticamente.
 - Interface web para dispositivos, incidentes, logs e métricas.
 - Ingestão em lote de logs de rede com validação individual dos registros.
 - Consulta paginada de dispositivos, verificações, incidentes e logs.
@@ -23,7 +24,17 @@ aplicação. PostgreSQL guarda os dados e o Flyway aplica as migrações.
 - Autenticação JWT com perfis `ADMIN` e `READER`.
 - Política persistida de CIDRs autorizados, com inclusão, remoção e auditoria.
 - Descoberta opcional de candidatos em uma rede autorizada.
-- Recuperação limitada de endereço por MAC em redes IPv4 diretamente conectadas.
+- Edição manual de endereço e uso de DNS local autorizado.
+
+Para a versão 1.0, o agente Windows, a recuperação automática por MAC,
+multicliente/locais e alertas estão adiados. A coleta experimental permanece
+desabilitada: a conectividade observada não confirma a identidade do dispositivo.
+Consequentemente, as verificações atuais não abrem nem fecham incidentes
+automaticamente. A consulta de incidentes existentes continua disponível.
+Esta decisão não declara que a versão 1.0 já está pronta para publicação.
+O histórico versionado em `GET /api/v2/devices/{deviceId}/checks` distingue
+conectividade, identidade e resultado; o histórico legado não representa um
+resultado indeterminado como sucesso.
 
 ## Arquitetura
 
@@ -362,30 +373,22 @@ Como alternativa à reserva, use um DNS local atualizado pelo roteador e
 confirme a resolução com `Resolve-DnsName -Name <nome>`. Confira todos os
 endereços retornados. A política do Lumenet também valida a resolução. A
 alteração do `Host` não inicia uma verificação; aguarde a próxima verificação agendada
-e confirme que o resultado indica sucesso.
+e confirme que o resultado indica sucesso de conectividade. Este
+resultado não confirma a identidade.
 
 ### Recuperação de endereço por MAC
 
-É possível cadastrar MACs de todas as interfaces de um dispositivo. Quando uma
-verificação falha, ou quando o IP responde com um MAC diferente dos aliases
-cadastrados, o Lumenet pode procurar o endereço atual em CIDRs autorizados e
-diretamente conectados ao servidor. Um IP responsivo associado a outro MAC não
-é tratado como uma verificação bem-sucedida.
-
-A recuperação só começa quando o conjunto simultaneamente autorizado e
-diretamente conectado contém no máximo 256 endereços. A busca usa o alcance da
-JVM, pode durar no máximo 5 segundos e só altera o `Host` quando encontra uma
-correspondência única. Depois da alteração, o Lumenet repete a verificação.
-
-Esse mecanismo não substitui uma reserva DHCP. Redes roteadas ou VLANs podem
-expor ao Lumenet o MAC do gateway, em vez do dispositivo; nesse caso, use DNS
-local ou atualização manual do `Host`.
+É possível cadastrar MACs de interfaces, mas a recuperação automática de
+endereço está adiada e não é executada. Use DNS local autorizado ou atualização
+manual do `Host`. A investigação da coleta IPv4, seus resultados e limitações
+estão em [ipv4-collection-assessment.md](src/main/windows-agent/ipv4-collection-assessment.md).
 
 ## Ingestão de logs
 
-O monitoramento e a ingestão são independentes: a verificação verifica
-disponibilidade e abre ou fecha incidentes; um `ADMIN` ou integração envia os
-eventos por `POST /api/logs`.
+O monitoramento e a ingestão são independentes: a verificação registra
+conectividade, enquanto um `ADMIN` ou integração envia eventos por
+`POST /api/logs`. Sem evidência de identidade, verificações não abrem nem
+fecham incidentes automaticamente.
 
 Exemplo:
 

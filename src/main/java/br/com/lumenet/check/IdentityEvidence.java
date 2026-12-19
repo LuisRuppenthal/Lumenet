@@ -9,7 +9,7 @@ import java.util.UUID;
  * and verify its local interface. The current ARP resolver cannot establish
  * these properties or a server-measured age and must not construct it.
  */
-record IdentityEvidence(
+public record IdentityEvidence(
         UUID checkId,
         String address,
         String macAddress,

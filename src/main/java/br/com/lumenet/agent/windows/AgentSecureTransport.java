@@ -11,6 +11,8 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Flow;
@@ -24,6 +26,10 @@ public final class AgentSecureTransport {
 
     private static final int MAX_RESPONSE_BYTES = 256 * 1024;
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
+    private static final Set<String> CHANNEL_PATHS = Set.of(
+            "/agent-channel/pair", "/agent-channel/renew", "/agent-channel/status/challenge",
+            "/agent-channel/status/inventory", "/agent-channel/commands/next", "/agent-channel/commands/failure",
+            "/agent-channel/scans/next");
 
     private final URI endpoint;
     private final HttpClient client;
@@ -60,8 +66,36 @@ public final class AgentSecureTransport {
     }
 
     public byte[] postJson(byte[] body, String credential) throws IOException, InterruptedException {
+        return postJsonResponse(body, credential).body();
+    }
+
+    public Response postJsonResponse(byte[] body, String credential) throws IOException, InterruptedException {
+        return postJsonResponse(endpoint, body, credential);
+    }
+
+    Response postJsonResponse(String path, byte[] body, String credential) throws IOException, InterruptedException {
+        if (!CHANNEL_PATHS.contains(path) && !isScanResultPath(path)) {
+            throw new IllegalArgumentException("Caminho do canal inválido");
+        }
+        return postJsonResponse(endpoint.resolve(path), body, credential);
+    }
+
+    private static boolean isScanResultPath(String path) {
+        if (path == null || !path.matches("/agent-channel/scans/[0-9a-f-]{36}/(result|finish)")) {
+            return false;
+        }
+        String[] parts = path.split("/");
+        try {
+            return UUID.fromString(parts[3]).toString().equals(parts[3]);
+        } catch (IllegalArgumentException exception) {
+            return false;
+        }
+    }
+
+    private Response postJsonResponse(URI target, byte[] body, String credential)
+            throws IOException, InterruptedException {
         Objects.requireNonNull(body, "O corpo da requisição é obrigatório");
-        HttpRequest.Builder request = HttpRequest.newBuilder(endpoint)
+        HttpRequest.Builder request = HttpRequest.newBuilder(target)
                 .timeout(timeout)
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
@@ -92,7 +126,10 @@ public final class AgentSecureTransport {
             throw new IOException("O servidor recusou a comunicação do agente (HTTP "
                     + response.statusCode() + ")");
         }
-        return response.body();
+        return new Response(response.statusCode(), response.body());
+    }
+
+    public record Response(int statusCode, byte[] body) {
     }
 
     private static SSLContext defaultSslContext() {

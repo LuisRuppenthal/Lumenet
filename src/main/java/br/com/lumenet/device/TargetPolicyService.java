@@ -123,11 +123,15 @@ public class TargetPolicyService {
 
     @Transactional
     public void removeCidr(UUID id, String actor) {
-        AllowedTargetCidr cidr = allowedTargetCidrRepository.findById(id)
+        AllowedTargetCidr cidr = allowedTargetCidrRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new TargetPolicyException(
                         HttpStatus.NOT_FOUND,
                         "O CIDR não foi encontrado"
                 ));
+        if (allowedTargetCidrRepository.hasActiveScan()) {
+            throw new TargetPolicyException(HttpStatus.CONFLICT,
+                    "Não é possível remover CIDR enquanto houver busca reservada");
+        }
         allowedTargetCidrRepository.delete(cidr);
         targetPolicyAuditRepository.save(new TargetPolicyAudit(
                 cidr.getCidr(),

@@ -13,14 +13,20 @@ final class AgentAuthorization {
                    Instant expiresAt, Instant consumedAt) {
     }
 
-    static void requireValid(
-            Binding binding, byte[] presentedHash, UUID siteId, Command command, Instant now
-    ) {
+    static void requireValidBinding(Binding binding, byte[] presentedHash, UUID siteId, Instant now) {
         if (binding == null || presentedHash == null || binding.revokedAt() != null
                 || !now.isBefore(binding.expiresAt())
                 || !MessageDigest.isEqual(binding.credentialHash(), presentedHash)
-                || !binding.siteId().equals(siteId)
-                || command == null || !command.agentId().equals(binding.id())
+                || !binding.siteId().equals(siteId)) {
+            throw new AgentSecurityException("Agente ou comando inválido, expirado ou não autorizado");
+        }
+    }
+
+    static void requireValid(
+            Binding binding, byte[] presentedHash, UUID siteId, Command command, Instant now
+    ) {
+        requireValidBinding(binding, presentedHash, siteId, now);
+        if (command == null || !command.agentId().equals(binding.id())
                 || !command.siteId().equals(siteId)
                 || command.consumedAt() != null || !now.isBefore(command.expiresAt())) {
             throw new AgentSecurityException("Agente ou comando inválido, expirado ou não autorizado");

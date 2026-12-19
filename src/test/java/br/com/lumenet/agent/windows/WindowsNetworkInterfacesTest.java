@@ -13,7 +13,10 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -53,7 +56,7 @@ class WindowsNetworkInterfacesTest {
     @Test
     void reportsLocalIpv4CandidateWithoutClaimingConnectivity() throws Exception {
         NetworkInterface physical = network("ethernet", 4, true, false);
-        NetworkInterface virtual = network("virtual", 7, false, true);
+        NetworkInterface virtual = network("virtual", 7, true, true);
         List<InterfaceAddress> physicalAddresses = List.of(address("192.0.2.10", 24));
         List<InterfaceAddress> virtualAddresses = List.of(address("198.51.100.1", 24));
         when(physical.getInterfaceAddresses()).thenReturn(physicalAddresses);
@@ -69,7 +72,15 @@ class WindowsNetworkInterfacesTest {
         assertEquals(WindowsAgentStatus.NetworkState.IPV4_CANDIDATE_PRESENT, report.networkState());
         assertEquals(2, report.interfaces().size());
         assertEquals("192.0.2.10", report.interfaces().getFirst().ipv4Addresses().getFirst().address());
+        assertTrue(report.interfaces().getFirst().ipv4Candidate());
+        assertTrue(report.interfaces().get(1).ipv4Candidate());
+        assertTrue(report.limitations().contains(
+                WindowsAgentStatus.InventoryLimitation.CONNECTIVITY_AUTHORIZATION_AND_IDENTITY_NOT_VERIFIED));
+        assertTrue(report.limitations().contains(WindowsAgentStatus.InventoryLimitation.SNAPSHOT_NOT_ATOMIC));
+        assertTrue(report.limitations().contains(
+                WindowsAgentStatus.InventoryLimitation.VIRTUAL_FLAG_DOES_NOT_IDENTIFY_ALL_VIRTUAL_ADAPTERS));
         assertThrows(UnsupportedOperationException.class, () -> report.interfaces().clear());
+        assertThrows(UnsupportedOperationException.class, () -> report.limitations().clear());
     }
 
     @Test
@@ -91,6 +102,68 @@ class WindowsNetworkInterfacesTest {
 
         assertEquals(WindowsAgentStatus.NetworkState.NO_IPV4_CANDIDATE, report.networkState());
         assertEquals(3, report.interfaces().size());
+        assertEquals(List.of(WindowsNetworkInterfaces.InterfaceLimitation.INACTIVE),
+                report.interfaces().get(0).limitations());
+        assertEquals(List.of(WindowsNetworkInterfaces.InterfaceLimitation.INDEX_UNAVAILABLE),
+                report.interfaces().get(1).limitations());
+        assertEquals(List.of(WindowsNetworkInterfaces.InterfaceLimitation.NO_USABLE_IPV4_ADDRESS),
+                report.interfaces().get(2).limitations());
+        assertFalse(report.interfaces().get(0).ipv4Candidate());
+    }
+
+    @Test
+    void refreshesStateAndAddressesWithoutChangingPreviousSnapshot() throws Exception {
+        NetworkInterface network = network("wifi", 4, true, false);
+        when(network.isUp()).thenReturn(true, false);
+        List<InterfaceAddress> beforeAddresses = List.of(address("192.0.2.10", 24));
+        List<InterfaceAddress> afterAddresses = List.of(address("198.51.100.10", 24));
+        when(network.getInterfaceAddresses()).thenReturn(beforeAddresses, afterAddresses);
+        var status = new WindowsAgentStatus(
+                new WindowsNetworkInterfaces(() -> Collections.enumeration(List.of(network))),
+                Clock.systemUTC());
+
+        var before = status.snapshot();
+        var after = status.snapshot();
+
+        assertEquals(WindowsAgentStatus.NetworkState.IPV4_CANDIDATE_PRESENT, before.networkState());
+        assertEquals("192.0.2.10", before.interfaces().getFirst().ipv4Addresses().getFirst().address());
+        assertEquals(WindowsAgentStatus.NetworkState.NO_IPV4_CANDIDATE, after.networkState());
+        assertEquals("198.51.100.10", after.interfaces().getFirst().ipv4Addresses().getFirst().address());
+        assertEquals(List.of(WindowsNetworkInterfaces.InterfaceLimitation.INACTIVE),
+                after.interfaces().getFirst().limitations());
+    }
+
+    @Test
+    void reportsInterfaceFailureRatherThanReturningPartialOrStaleInventory() throws Exception {
+        NetworkInterface available = network("wifi", 4, true, false);
+        NetworkInterface unavailable = network("ethernet", 5, true, false);
+        SocketException cause = new SocketException("interface removida");
+        when(unavailable.isUp()).thenThrow(cause);
+        var inventory = new WindowsNetworkInterfaces(
+                () -> Collections.enumeration(List.of(available, unavailable)));
+
+        SocketException exception = assertThrows(SocketException.class, inventory::snapshot);
+
+        assertTrue(exception.getMessage().contains("ethernet"));
+        assertSame(cause, exception.getCause());
+    }
+
+    @Test
+    void reportsDeniedEnumerationAndInterfaceAccess() throws Exception {
+        SecurityException enumerationFailure = new SecurityException("acesso negado");
+        var deniedInventory = new WindowsNetworkInterfaces(() -> {
+            throw enumerationFailure;
+        });
+        SocketException enumerationError = assertThrows(SocketException.class, deniedInventory::snapshot);
+        assertSame(enumerationFailure, enumerationError.getCause());
+
+        NetworkInterface network = network("wifi", 4, true, false);
+        SecurityException interfaceFailure = new SecurityException("acesso negado");
+        when(network.getInterfaceAddresses()).thenThrow(interfaceFailure);
+        var inventory = new WindowsNetworkInterfaces(() -> Collections.enumeration(List.of(network)));
+        SocketException interfaceError = assertThrows(SocketException.class, inventory::snapshot);
+        assertTrue(interfaceError.getMessage().contains("wifi"));
+        assertSame(interfaceFailure, interfaceError.getCause());
     }
 
     @Test

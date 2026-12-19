@@ -35,6 +35,8 @@ class AgentBindingServiceTest {
         assertThrows(AgentSecurityException.class, () -> service.pair(AppUserRole.ADMIN, " "));
         assertThrows(AgentSecurityException.class,
                 () -> service.createPairingCode(AppUserRole.READER, "reader"));
+        assertThrows(AgentSecurityException.class,
+                () -> service.createRenewalCode(UUID.randomUUID(), AppUserRole.READER, "reader"));
         assertThrows(AgentSecurityException.class, () -> service.redeemPairingCode(null));
         assertThrows(AgentSecurityException.class,
                 () -> service.renew(UUID.randomUUID(), AppUserRole.READER, "reader"));

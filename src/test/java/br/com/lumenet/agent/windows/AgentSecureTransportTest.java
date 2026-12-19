@@ -162,6 +162,8 @@ class AgentSecureTransportTest {
 
         assertThrows(IOException.class, () -> transport.postJson(REQUEST, CREDENTIAL));
         assertEquals(0, redirectedRequests.get());
+        assertThrows(IllegalArgumentException.class,
+                () -> transport.postJsonResponse("//outro-servidor/exfiltrar", REQUEST, CREDENTIAL));
     }
 
     @Test
