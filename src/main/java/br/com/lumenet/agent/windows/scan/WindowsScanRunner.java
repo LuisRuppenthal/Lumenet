@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.LongSupplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -14,33 +15,41 @@ import java.util.logging.Logger;
  * Executes a prepared scan with bounded native work. Authorization and current
  * interface/policy validation remain the caller's responsibility.
  */
-final class WindowsScanRunner {
+public final class WindowsScanRunner {
     private static final Logger LOGGER = Logger.getLogger(WindowsScanRunner.class.getName());
     private static final Duration POLL_INTERVAL = Duration.ofMillis(1);
 
     private WindowsScanRunner() {
     }
 
+    public static <T> Result<T> execute(WindowsScan.Plan plan, Probe<T> probe,
+                                        SiteReservation reservation) throws InterruptedException {
+        return execute(plan, probe, reservation, System::nanoTime);
+    }
+
     static <T> Result<T> execute(WindowsScan.Plan plan, Probe<T> probe,
-                                 SiteReservation reservation) throws InterruptedException {
+                                 SiteReservation reservation, LongSupplier clock) throws InterruptedException {
         Objects.requireNonNull(plan);
         Objects.requireNonNull(probe);
         Objects.requireNonNull(reservation);
-        if (plan.reason() != null) {
-            return incomplete(plan.reason());
-        }
-        if (plan.targets().isEmpty()) {
-            return incomplete("Busca incompleta: nenhum alvo local autorizado");
-        }
-        if (plan.targets().size() > WindowsScan.MAX_ADDRESSES) {
-            return incomplete("Busca incompleta: excede 256 endereços");
-        }
-
+        Objects.requireNonNull(clock);
         UUID siteId = plan.command().siteId();
         UUID commandId = plan.command().commandId();
         reservation.reserve(siteId, commandId);
+        if (plan.reason() != null) {
+            reservation.finish(siteId, commandId);
+            return incomplete(plan.reason());
+        }
+        if (plan.targets().isEmpty()) {
+            reservation.finish(siteId, commandId);
+            return incomplete("Busca incompleta: nenhum alvo local autorizado");
+        }
+        if (plan.targets().size() > WindowsScan.MAX_ADDRESSES) {
+            reservation.finish(siteId, commandId);
+            return incomplete("Busca incompleta: excede 256 endereços");
+        }
 
-        long deadline = System.nanoTime() + WindowsScan.MAX_DURATION.toNanos();
+        long deadline = clock.getAsLong() + WindowsScan.MAX_DURATION.toNanos();
         Iterator<WindowsScan.Target> targets = plan.targets().iterator();
         List<ProbeAttempt<Optional<T>>> active = new ArrayList<>();
         List<T> observations = new ArrayList<>();
@@ -49,9 +58,10 @@ final class WindowsScanRunner {
             while (failure == null && (targets.hasNext() || !active.isEmpty())) {
                 while (failure == null && targets.hasNext()
                         && active.size() < WindowsScan.MAX_CONCURRENT_PROBES
-                        && System.nanoTime() - deadline < 0) {
+                        && clock.getAsLong() - deadline < 0) {
                     WindowsScan.Target target = targets.next();
-                    active.add(ProbeAttempt.start(control -> probe.run(target, control)));
+                    active.add(ProbeAttempt.start(control -> probe.run(target,
+                            () -> control.withinBudget() && clock.getAsLong() - deadline < 0)));
                 }
 
                 for (Iterator<ProbeAttempt<Optional<T>>> iterator = active.iterator(); iterator.hasNext();) {
@@ -68,13 +78,16 @@ final class WindowsScanRunner {
                     ProbeAttempt.Result<Optional<T>> result = attempt.await();
                     iterator.remove();
                     if (result.status() != ProbeAttempt.Status.COMPLETED) {
+                        if (result.error() != null) {
+                            LOGGER.log(Level.WARNING, "Falha em sonda IPv4", result.error());
+                        }
                         failure = "Busca incompleta: falha ou timeout durante a sonda";
                         break;
                     }
                     result.value().ifPresent(observations::add);
                 }
 
-                if (failure == null && System.nanoTime() - deadline >= 0) {
+                if (failure == null && clock.getAsLong() - deadline >= 0) {
                     failure = "Busca incompleta: excedeu 5 segundos";
                 }
                 if (failure == null && (targets.hasNext() || !active.isEmpty())) {
@@ -100,7 +113,7 @@ final class WindowsScanRunner {
         } else {
             releaseAfterCompletion(active, reservation, siteId, commandId);
         }
-        if (failure == null && System.nanoTime() - deadline >= 0) {
+        if (failure == null && clock.getAsLong() - deadline >= 0) {
             failure = "Busca incompleta: excedeu 5 segundos";
         }
         return failure == null
@@ -153,11 +166,16 @@ final class WindowsScanRunner {
     }
 
     @FunctionalInterface
-    interface Probe<T> {
-        Optional<T> run(WindowsScan.Target target, ProbeAttempt.Control control) throws Exception;
+    public interface Probe<T> {
+        Optional<T> run(WindowsScan.Target target, ProbeControl control) throws Exception;
     }
 
-    interface SiteReservation {
+    @FunctionalInterface
+    public interface ProbeControl {
+        boolean withinBudget();
+    }
+
+    public interface SiteReservation {
         /** Back the reservation with persistent per-site coordination. */
         void reserve(UUID siteId, UUID commandId);
 
@@ -165,8 +183,8 @@ final class WindowsScanRunner {
         void finish(UUID siteId, UUID commandId);
     }
 
-    record Result<T>(boolean complete, String reason, List<T> observations) {
-        Result {
+    public record Result<T>(boolean complete, String reason, List<T> observations) {
+        public Result {
             observations = List.copyOf(observations);
         }
     }

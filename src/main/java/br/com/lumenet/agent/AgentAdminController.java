@@ -69,7 +69,7 @@ class AgentAdminController {
                 .body(StatusResponse.from(status.status(agentId, AgentBindingService.DEFAULT_SITE)));
     }
 
-    private static void requireAuthorized(HttpServletRequest request, AppUserRole role) {
+    static void requireAuthorized(HttpServletRequest request, AppUserRole role) {
         if (role != AppUserRole.ADMIN) {
             throw new AgentAccessDeniedException("Perfil insuficiente para esta operação");
         }

@@ -88,8 +88,8 @@ Sem configuração, o agente preserva o inventário local e não se comunica.
 Quando disponível, a configuração fica em
 `%ProgramFiles%\LumenetAgent\agent.properties`, fora de `current`, em local
 gravável somente por administradores. As chaves são `server` (origem HTTPS
-sem caminho), `credentialDirectory` (diretório absoluto) e `commandPolling`
-(`false` por padrão). Caminhos nesse formato de arquivo devem duplicar cada
+sem caminho), `credentialDirectory` (diretório absoluto), `commandPolling` e
+`scanPolling` (ambas `false` por padrão). Caminhos nesse formato de arquivo devem duplicar cada
 barra invertida. O diretório de credenciais deve existir, ser privado e ter
 como proprietário a identidade do serviço; o conteúdo é protegido com DPAPI
 CurrentUser. Não grave segredos no arquivo de configuração.
@@ -104,6 +104,7 @@ ajustando o caminho caso `%ProgramFiles%` seja outro:
 server=https://agente.exemplo.local:8443
 credentialDirectory=C:\\Program Files\\LumenetAgent\\agent-data\\credential
 commandPolling=false
+scanPolling=false
 ```
 
 Garanta que somente administradores possam alterar o arquivo e reinicie o
@@ -151,6 +152,29 @@ Nesse caso, pare o serviço, confirme o encerramento dos processos de
 armazenamento, revogue o vínculo no servidor e faça uma recuperação segura da
 instalação antes de parear novamente; não apague a marca enquanto uma gravação
 puder estar em andamento.
+
+### Busca IPv4 experimental
+
+A coleta continua desligada por padrão e não está aprovada para produção.
+Para testes autorizados, `scanPolling=true` habilita a busca no agente e reduz
+o intervalo de consulta para 10 segundos; o servidor também exige
+`lumenet.agent.channel.enabled`, `lumenet.agent.commands.enabled` e
+`lumenet.agent.scans.enabled` como `true`. A emissão é por ADMIN e HTTPS em
+`POST /api/admin/agents/{agentId}/scans`, com `{"targetCidr":"..."}`.
+O estado e o resultado resumido podem ser consultados em
+`GET /api/admin/agents/{agentId}/scans/{commandId}`; candidatos não confirmam
+identidade. A busca usa apenas a interseção autorizada e diretamente conectada,
+até 256 endereços, 32 sondas, 5 segundos de espera por busca e 250 ms por
+sonda. Testes ativos exigem confirmação prévia do procedimento e dos alvos.
+
+Uma reserva ativa impede outras buscas no local e bloqueia a remoção de
+qualquer CIDR. A remoção recebe conflito até que o encerramento efetivo das
+sondas seja confirmado; timeout, reinício ou perda de comunicação não provam
+esse encerramento. Em estado ambíguo a reserva pode permanecer ocupada
+indefinidamente: investigue as operações nativas e não libere a reserva
+manualmente por mera passagem de tempo. O agente repete o envio de resultado e
+finalização durante a mesma execução após falhas de comunicação; após
+reinício, uma entrega ou operação ambígua continua bloqueada.
 
 ## Atualizar e recuperar
 

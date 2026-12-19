@@ -351,7 +351,7 @@ public class AgentBindingService {
                 java.sql.Timestamp.from(now), commandId);
     }
 
-    private AgentAuthorization.Binding lockBinding(UUID id) {
+    AgentAuthorization.Binding lockBinding(UUID id) {
         List<AgentAuthorization.Binding> bindings = jdbc.query("""
                 SELECT id, site_id, credential_hash, expires_at_utc, revoked_at_utc
                 FROM agent_binding WHERE id = ? FOR UPDATE

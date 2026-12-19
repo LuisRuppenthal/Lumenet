@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.fasterxml.jackson.core.JsonParser;
@@ -103,6 +104,41 @@ public final class AgentChannelClient {
         return store.withLock(this::rejectNextCommandLocked);
     }
 
+    public synchronized Optional<ScanCommand> claimNextScan() throws IOException, InterruptedException {
+        return store.withLock(this::claimNextScanLocked);
+    }
+
+    public synchronized void reportScan(ScanCommand command, boolean complete, String reason, int candidateCount)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(command);
+        store.withLock(() -> {
+            Binding binding = requireBinding();
+            if (!binding.agentId().equals(command.agentId()) || !binding.siteId().equals(command.siteId())
+                    || candidateCount < 0 || candidateCount > 256
+                    || complete && reason != null
+                    || !complete && (reason == null || reason.isBlank() || candidateCount != 0)) {
+                throw invalidResponse();
+            }
+            send("/agent-channel/scans/" + command.commandId() + "/result",
+                    new ScanResult(binding.agentId(), binding.siteId(), command.expiresAt(),
+                            complete, candidateCount, reason), binding.secret(), 204);
+            return null;
+        });
+    }
+
+    public synchronized void finishScan(ScanCommand command) throws IOException, InterruptedException {
+        Objects.requireNonNull(command);
+        store.withLock(() -> {
+            Binding binding = requireBinding();
+            if (!binding.agentId().equals(command.agentId()) || !binding.siteId().equals(command.siteId())) {
+                throw invalidResponse();
+            }
+            send("/agent-channel/scans/" + command.commandId() + "/finish",
+                    new Identity(binding.agentId(), binding.siteId()), binding.secret(), 204);
+            return null;
+        });
+    }
+
     private boolean rejectNextCommandLocked() throws IOException, InterruptedException {
         Binding binding = requireBinding();
         AgentSecureTransport.Response response = request("/agent-channel/commands/next",
@@ -148,6 +184,48 @@ public final class AgentChannelClient {
                 new Failure(binding.agentId(), binding.siteId(), commandId, expires, "UNAVAILABLE"),
                 binding.secret(), 204);
         return true;
+    }
+
+    private Optional<ScanCommand> claimNextScanLocked() throws IOException, InterruptedException {
+        Binding binding = requireBinding();
+        AgentSecureTransport.Response response = request("/agent-channel/scans/next",
+                new Identity(binding.agentId(), binding.siteId()), binding.secret());
+        if (response.statusCode() == 204 && response.body().length == 0) {
+            return Optional.empty();
+        }
+        if (response.statusCode() != 200) {
+            throw invalidResponse();
+        }
+        JsonNode scan = json(response.body());
+        if (!"IPV4_SCAN".equals(text(scan, "type"))
+                || !binding.agentId().equals(uuid(scan, "agentId"))
+                || !binding.siteId().equals(uuid(scan, "siteId"))) {
+            throw invalidResponse();
+        }
+        UUID commandId = uuid(scan, "commandId");
+        String targetCidr = text(scan, "targetCidr");
+        Instant issued = instant(scan, "issuedAt");
+        Instant expires = instant(scan, "expiresAt");
+        Instant now = clock.instant();
+        if (!expires.isAfter(issued) || Duration.between(issued, expires).compareTo(MAX_COMMAND_LIFETIME) > 0
+                || now.isBefore(issued) || !now.isBefore(expires)) {
+            throw invalidResponse();
+        }
+        if (binding.replayClock() != null && now.isBefore(binding.replayClock())) {
+            throw new IOException("Relógio do agente retrocedeu; comandos suspensos");
+        }
+        Map<UUID, Instant> consumed = new LinkedHashMap<>(binding.consumed());
+        consumed.entrySet().removeIf(entry -> !now.isBefore(entry.getValue()));
+        if (consumed.containsKey(commandId)) {
+            throw new IOException("Comando repetido recusado");
+        }
+        if (consumed.size() >= MAX_RECORDED_COMMANDS) {
+            throw new IOException("Limite de comandos protegidos atingido; comando recusado");
+        }
+        consumed.put(commandId, expires);
+        save(new Binding(binding.agentId(), binding.siteId(), binding.secret(), binding.expiresAt(), now, consumed),
+                "Não foi possível registrar a busca; operação recusada");
+        return Optional.of(new ScanCommand(commandId, binding.agentId(), binding.siteId(), targetCidr, issued, expires));
     }
 
     private Binding requireBinding() throws IOException, InterruptedException {
@@ -317,6 +395,10 @@ public final class AgentChannelClient {
         WindowsAgentStatus.Report snapshot() throws IOException;
     }
 
+    public record ScanCommand(UUID commandId, UUID agentId, UUID siteId, String targetCidr,
+                              Instant issuedAt, Instant expiresAt) {
+    }
+
     @FunctionalInterface
     interface Requester {
         AgentSecureTransport.Response post(String path, byte[] body, String secret)
@@ -354,4 +436,6 @@ public final class AgentChannelClient {
     private record Identity(UUID agentId, UUID siteId) {}
     private record InventoryRequest(UUID agentId, UUID siteId, UUID challengeId, WindowsAgentStatus.Report report) {}
     private record Failure(UUID agentId, UUID siteId, UUID commandId, Instant commandExpiresAt, String outcome) {}
+    private record ScanResult(UUID agentId, UUID siteId, Instant commandExpiresAt, boolean complete,
+                              int candidateCount, String reason) {}
 }

@@ -80,6 +80,8 @@ class AgentBindingIntegrationTest {
         assertTrue(applicationContext.getBeansOfType(AgentAdminController.class).isEmpty());
         assertTrue(applicationContext.getBeansOfType(AgentChannelController.class).isEmpty());
         assertTrue(applicationContext.getBeansOfType(AgentCommandController.class).isEmpty());
+        assertTrue(applicationContext.getBeansOfType(AgentAdminScanController.class).isEmpty());
+        assertTrue(applicationContext.getBeansOfType(AgentScanCommandController.class).isEmpty());
     }
 
     @Test

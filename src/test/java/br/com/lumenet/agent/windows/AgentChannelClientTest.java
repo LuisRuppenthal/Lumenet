@@ -149,6 +149,29 @@ class AgentChannelClientTest {
     }
 
     @Test
+    void acceptsOnlyCurrentBoundScanCommandsAndRejectsReplay() throws Exception {
+        store.data = binding(AGENT, SITE, SECRET);
+        byte[] scan = ("{\"type\":\"IPV4_SCAN\",\"commandId\":\"" + COMMAND
+                + "\",\"agentId\":\"" + AGENT + "\",\"siteId\":\"" + SITE
+                + "\",\"targetCidr\":\"192.0.2.0/24\",\"issuedAt\":\"" + NOW.minusSeconds(1)
+                + "\",\"expiresAt\":\"" + NOW.plusSeconds(29) + "\"}").getBytes(StandardCharsets.UTF_8);
+        var client = client((path, data, secret) -> {
+            assertEquals("/agent-channel/scans/next", path);
+            assertEquals(SECRET, secret);
+            return ok(scan);
+        });
+        assertEquals(COMMAND, client.claimNextScan().orElseThrow().commandId());
+        assertThrows(IOException.class, client::claimNextScan);
+
+        byte[] wrongSite = new String(scan, StandardCharsets.UTF_8)
+                .replace(SITE.toString(), UUID.randomUUID().toString()).getBytes(StandardCharsets.UTF_8);
+        assertThrows(IOException.class, client((path, data, secret) -> ok(wrongSite))::claimNextScan);
+        byte[] expired = new String(scan, StandardCharsets.UTF_8)
+                .replace(NOW.plusSeconds(29).toString(), NOW.toString()).getBytes(StandardCharsets.UTF_8);
+        assertThrows(IOException.class, client((path, data, secret) -> ok(expired))::claimNextScan);
+    }
+
+    @Test
     void refusesReplayAfterLostResponseRestartAndCredentialRenewal() throws Exception {
         store.data = binding(AGENT, SITE, SECRET);
         AtomicInteger failures = new AtomicInteger();

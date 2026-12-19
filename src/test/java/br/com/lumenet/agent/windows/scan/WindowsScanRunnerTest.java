@@ -14,6 +14,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
@@ -170,7 +171,7 @@ class WindowsScanRunnerTest {
     }
 
     @Test
-    void refusesOversizedPlansBeforeReserving() throws Exception {
+    void refusesOversizedPlansAndFinishesReservation() throws Exception {
         WindowsScan.Plan plan = plan(WindowsScan.MAX_ADDRESSES + 1);
         AtomicInteger reservations = new AtomicInteger();
         var result = WindowsScanRunner.execute(plan, (target, control) -> Optional.empty(),
@@ -179,7 +180,50 @@ class WindowsScanRunnerTest {
         assertFalse(result.complete());
         assertTrue(result.reason().contains("256"));
         assertTrue(result.observations().isEmpty());
-        assertEquals(0, reservations.get());
+        assertEquals(1, reservations.get());
+    }
+
+    @Test
+    void overallDeadlineStopsNewWorkDiscardsResultsAndKeepsReservationForActiveProbe() throws Exception {
+        AtomicLong clock = new AtomicLong();
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch finished = new CountDownLatch(1);
+        AtomicBoolean withinBudgetAfterDeadline = new AtomicBoolean(true);
+        AtomicReference<WindowsScanRunner.Result<String>> result = new AtomicReference<>();
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        var reservation = new WindowsScanRunner.SiteReservation() {
+            public void reserve(UUID siteId, UUID commandId) {}
+            public void finish(UUID siteId, UUID commandId) { finished.countDown(); }
+        };
+        Thread runner = Thread.ofPlatform().start(() -> {
+            try {
+                result.set(WindowsScanRunner.execute(plan(1), (target, control) -> {
+                    started.countDown();
+                    release.await();
+                    withinBudgetAfterDeadline.set(control.withinBudget());
+                    return Optional.of("late-result");
+                }, reservation, clock::get));
+            } catch (Throwable exception) {
+                failure.set(exception);
+            }
+        });
+        try {
+            assertTrue(started.await(2, TimeUnit.SECONDS));
+            clock.set(WindowsScan.MAX_DURATION.toNanos());
+            runner.join(2000);
+            assertFalse(runner.isAlive());
+            assertNull(failure.get());
+            assertFalse(result.get().complete());
+            assertTrue(result.get().reason().contains("5 segundos"));
+            assertTrue(result.get().observations().isEmpty());
+            assertEquals(1, finished.getCount());
+        } finally {
+            release.countDown();
+            runner.join(2000);
+        }
+        assertTrue(finished.await(2, TimeUnit.SECONDS));
+        assertFalse(withinBudgetAfterDeadline.get());
     }
 
     private static WindowsScan.Plan plan(int count) {

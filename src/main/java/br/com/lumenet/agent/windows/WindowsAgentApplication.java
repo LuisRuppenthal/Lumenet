@@ -9,6 +9,7 @@ import java.util.concurrent.TimeUnit;
 
 public final class WindowsAgentApplication {
     private static final long INVENTORY_INTERVAL_SECONDS = 60;
+    private static final long SCAN_POLL_INTERVAL_SECONDS = 10;
 
     private WindowsAgentApplication() {
     }
@@ -39,7 +40,8 @@ public final class WindowsAgentApplication {
         Thread.ofVirtual().name("agent-local-control").start(
                 () -> AgentLocalControl.run(System.in, System.out, System.err, configuredCommunication));
         int exitCode = run(args, osName, status::snapshot,
-                () -> shutdown.await(INVENTORY_INTERVAL_SECONDS, TimeUnit.SECONDS),
+                () -> shutdown.await(configuredCommunication != null && configuredCommunication.pollScans()
+                        ? SCAN_POLL_INTERVAL_SECONDS : INVENTORY_INTERVAL_SECONDS, TimeUnit.SECONDS),
                 communication, System.out, System.err);
         if (exitCode != 0) {
             System.exit(exitCode);
@@ -63,7 +65,11 @@ public final class WindowsAgentApplication {
         }
         output.println(communication == null
                 ? "Iniciando agente sem comunicação com o servidor e sem coleta de evidências."
+                : communication.pollScans()
+                ? "Iniciando agente com busca IPv4 experimental habilitada."
                 : "Iniciando agente com comunicação configurada e sem coleta de evidências.");
+        WindowsAgentScanService scans = communication != null && communication.pollScans()
+                ? new WindowsAgentScanService(communication.client(), inventory::snapshot) : null;
         try {
             do {
                 if (communication == null) {
@@ -75,6 +81,9 @@ public final class WindowsAgentApplication {
                             logInventory(inventory.snapshot(), output);
                         } else {
                             output.println("Inventário enviado; conectividade e identidade não verificadas.");
+                            if (scans != null && scans.pollAndExecute()) {
+                                output.println("Busca IPv4 processada; candidatos não confirmam identidade.");
+                            }
                             if (communication.pollCommands() && communication.client().rejectNextCommand()) {
                                 output.println("Comando não executado: coleta indisponível.");
                             }
@@ -108,7 +117,10 @@ public final class WindowsAgentApplication {
         boolean await() throws InterruptedException;
     }
 
-    record Communication(AgentChannelClient client, boolean pollCommands) {
+    record Communication(AgentChannelClient client, boolean pollCommands, boolean pollScans) {
+        Communication(AgentChannelClient client, boolean pollCommands) {
+            this(client, pollCommands, false);
+        }
     }
 
     private static void logInventory(WindowsAgentStatus.Report report, PrintStream output) {

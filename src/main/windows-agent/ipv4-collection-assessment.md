@@ -2,9 +2,15 @@
 
 ## Resultado
 
+Há uma integração experimental de comandos e coordenação, desabilitada por
+padrão. A opção `scanPolling=true` habilita sua consulta no agente; as rotas
+do servidor também exigem `lumenet.agent.scans.enabled=true`, além das opções
+existentes do canal e de comandos. Enquanto houver reserva ativa, a remoção de
+CIDRs é recusada; uma reserva ambígua não é liberada automaticamente. A
+integração não está aprovada para produção nem substitui as validações da T-56.7.
+
 T-56.4 está concluída como investigação, não como aprovação de uma técnica.
-A comprovação de T-56.4a agora tem uma implementação experimental, sem
-integração com o agente e sem habilitar a coleta. Ela usa ARP somente para
+A comprovação de T-56.4a tem uma implementação experimental. Ela usa ARP somente para
 encontrar um MAC candidato e exige, em seguida, um ICMP Echo Reply com um
 desafio aleatório de 128 bits, vinculado ao par IPv4, ao par MAC e à interface
 capturada. A resposta precisa ter timestamp posterior ao envio do desafio e

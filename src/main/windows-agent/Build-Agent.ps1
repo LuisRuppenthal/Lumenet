@@ -42,6 +42,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao resolver bibliotecas existentes do agente.' }
     $libraries = @(Get-ChildItem -LiteralPath $inputDir -Filter 'jackson-*.jar' | Sort-Object Name)
     if ($libraries.Count -ne 4) { throw 'Bibliotecas Jackson do agente incompletas.' }
+    $scanSources = @(Get-ChildItem -LiteralPath (Join-Path $source 'scan') -Filter '*.java' |
+        ForEach-Object { $_.FullName })
     & $javac -encoding UTF-8 -cp (Join-Path $inputDir '*') -d $classes `
         (Join-Path $source 'WindowsNetworkInterfaces.java') `
         (Join-Path $source 'WindowsAgentStatus.java') `
@@ -50,7 +52,9 @@ try {
         (Join-Path $source 'AgentCommunicationConfiguration.java') `
         (Join-Path $source 'AgentLocalControl.java') `
         (Join-Path $source 'AgentChannelClient.java') `
-        (Join-Path $source 'credential\WindowsCredentialStore.java')
+        (Join-Path $source 'WindowsAgentScanService.java') `
+        (Join-Path $source 'credential\WindowsCredentialStore.java') `
+        $scanSources
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao compilar o agente.' }
     $resources = Join-Path $PSScriptRoot '..\resources'
     & $jar --create --file (Join-Path $inputDir 'agent.jar') `
@@ -59,6 +63,7 @@ try {
     & $jpackage --type app-image --name LumenetAgent --input $inputDir `
         --dest $imageDir --main-jar agent.jar `
         --main-class br.com.lumenet.agent.windows.WindowsAgentApplication `
+        --java-options '--enable-native-access=ALL-UNNAMED' `
         --add-modules java.base,java.net.http,java.logging,java.sql,java.desktop,jdk.crypto.ec --win-console
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao criar a imagem do agente.' }
     & $csc /nologo /target:exe /codepage:65001 `

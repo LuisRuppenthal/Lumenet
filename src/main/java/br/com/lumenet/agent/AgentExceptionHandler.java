@@ -6,7 +6,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice(assignableTypes = {AgentChannelController.class, AgentCommandController.class})
+@RestControllerAdvice(assignableTypes = {
+        AgentChannelController.class, AgentCommandController.class, AgentScanCommandController.class
+})
 class AgentExceptionHandler {
 
     @ExceptionHandler({AgentValidationException.class, MethodArgumentNotValidException.class})

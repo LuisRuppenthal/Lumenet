@@ -23,6 +23,7 @@ class AgentCommunicationConfigurationTest {
         Files.writeString(config, "server=https://localhost:8443\ncredentialDirectory=" + path + "\n");
         var configuration = AgentCommunicationConfiguration.load(config);
         assertFalse(configuration.pollCommands());
+        assertFalse(configuration.pollScans());
         assertFalse(configuration.client().report(() -> { throw new AssertionError("agente não pareado"); }));
 
         Files.writeString(config, "server=http://localhost\ncredentialDirectory=" + path + "\n");
@@ -31,6 +32,10 @@ class AgentCommunicationConfigurationTest {
         assertThrows(IOException.class, () -> AgentCommunicationConfiguration.load(config));
         Files.writeString(config, "server=https://localhost\ncredentialDirectory=" + path + "\ncommandPolling=sim\n");
         assertThrows(IOException.class, () -> AgentCommunicationConfiguration.load(config));
+        Files.writeString(config, "server=https://localhost\ncredentialDirectory=" + path + "\nscanPolling=sim\n");
+        assertThrows(IOException.class, () -> AgentCommunicationConfiguration.load(config));
+        Files.writeString(config, "server=https://localhost\ncredentialDirectory=" + path + "\nscanPolling=true\n");
+        assertTrue(AgentCommunicationConfiguration.load(config).pollScans());
         Files.writeString(config, "server=https://localhost\ncredentialDirectory=relative\n");
         assertThrows(IOException.class, () -> AgentCommunicationConfiguration.load(config));
     }

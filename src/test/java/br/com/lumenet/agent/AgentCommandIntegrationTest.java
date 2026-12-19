@@ -7,13 +7,18 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import br.com.lumenet.auth.AppUserRole;
+import br.com.lumenet.auth.JwtTestSupport;
+import br.com.lumenet.auth.JwtTokenService;
 import br.com.lumenet.device.TargetPolicyService;
+import br.com.lumenet.device.TargetPolicyException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.Filter;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -49,6 +55,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
         "lumenet.agent.channel.enabled=true",
         "lumenet.agent.commands.enabled=true",
+        "lumenet.agent.scans.enabled=true",
         "lumenet.check.poll-milliseconds=3600000",
         "lumenet.targets.allowed-cidrs="
 })
@@ -70,12 +77,18 @@ class AgentCommandIntegrationTest {
 
     @Autowired AgentBindingService bindings;
     @Autowired AgentCommandService commands;
+    @Autowired AgentScanCommandService scans;
+    @Autowired AgentScanCoordinator scanCoordinator;
     @Autowired TargetPolicyService policy;
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper mapper;
     @Autowired WebApplicationContext context;
     @Autowired PlatformTransactionManager transactions;
+    @Autowired JwtTokenService jwt;
     private MockMvc channel;
+    private MockMvc admin;
+    private MockMvc reader;
+    private MockMvc anonymous;
     private X509Certificate certificate;
 
     @BeforeEach
@@ -87,6 +100,192 @@ class AgentCommandIntegrationTest {
         Filter jwt = ((FilterRegistrationBean<?>) context.getBean("jwtAuthorizationFilter")).getFilter();
         channel = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(new AgentProxyBoundary(PROXY_PORT, pin), jwt).build();
+        admin = JwtTestSupport.withAdminToken(context, this.jwt);
+        reader = JwtTestSupport.withRoleToken(context, this.jwt, AppUserRole.READER);
+        anonymous = JwtTestSupport.withoutToken(context);
+    }
+
+    @Test
+    void authenticatedAdminScanIsDeliveredOnceAndFinishedAfterReporting() throws Exception {
+        var cidr = policy.addCidr("198.22.0.0/24", "admin");
+        var binding = bindings.pair(AppUserRole.ADMIN, "admin");
+        jdbc.update("""
+                UPDATE agent_scan_coordination SET finished_at_utc = clock_timestamp() - INTERVAL '61 seconds'
+                WHERE site_id = ? AND active_command_id IS NULL
+                """, binding.siteId());
+        String adminPath = "/api/admin/agents/" + binding.agentId() + "/scans";
+        String requestBody = "{\"targetCidr\":\"198.22.0.0/24\"}";
+        anonymous.perform(secureAdmin(post(adminPath)).contentType(MediaType.APPLICATION_JSON).content(requestBody))
+                .andExpect(status().isUnauthorized());
+        reader.perform(secureAdmin(post(adminPath)).contentType(MediaType.APPLICATION_JSON).content(requestBody))
+                .andExpect(status().isForbidden());
+        admin.perform(post(adminPath).contentType(MediaType.APPLICATION_JSON).content(requestBody))
+                .andExpect(status().isForbidden());
+
+        new TransactionTemplate(transactions).executeWithoutResult(transaction -> {
+            scans.issue(binding.agentId(), "198.22.0.0/24", AppUserRole.ADMIN, "admin");
+            transaction.setRollbackOnly();
+        });
+        assertEquals(0, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM agent_scan_coordination
+                WHERE site_id = ? AND active_command_id IS NOT NULL
+                """, Integer.class, binding.siteId()));
+
+        JsonNode issued = mapper.readTree(admin.perform(secureAdmin(post(adminPath))
+                        .contentType(MediaType.APPLICATION_JSON).content(requestBody))
+                .andExpect(status().isAccepted())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andReturn().getResponse().getContentAsString());
+        UUID commandId = UUID.fromString(issued.get("commandId").asText());
+        Instant issuedAt = Instant.parse(issued.get("issuedAt").asText());
+        Instant expiresAt = Instant.parse(issued.get("expiresAt").asText());
+        Clock expiring = mock(Clock.class);
+        when(expiring.instant()).thenReturn(issuedAt.plusMillis(1), issuedAt.plusMillis(2), expiresAt);
+        var delayed = new AgentScanCommandService(bindings, scanCoordinator, jdbc, expiring);
+        assertThrows(AgentSecurityException.class, () -> new TransactionTemplate(transactions).execute(transaction ->
+                delayed.claimNext(binding.agentId(), binding.siteId(), binding.secret())));
+        assertEquals(0, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM agent_scan_command WHERE id = ? AND dispatched_at_utc IS NOT NULL
+                """, Integer.class, commandId));
+        String statusPath = adminPath + "/" + commandId;
+        anonymous.perform(secureAdmin(get(statusPath))).andExpect(status().isUnauthorized());
+        reader.perform(secureAdmin(get(statusPath))).andExpect(status().isForbidden());
+        admin.perform(secureAdmin(get(statusPath))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("PENDING"));
+        assertThrows(TargetPolicyException.class, () -> policy.removeCidr(cidr.id(), "admin"));
+        String identity = mapper.writeValueAsString(new AgentScanCommandController.IdentityRequest(
+                binding.agentId(), binding.siteId()));
+        String nextPath = "/agent-channel/scans/next";
+        channel.perform(proxy(nextPath).contentType(MediaType.APPLICATION_JSON).content(identity))
+                .andExpect(status().isUnauthorized());
+        JsonNode command = mapper.readTree(channel.perform(proxy(nextPath)
+                        .header("Authorization", "Bearer " + binding.secret())
+                        .contentType(MediaType.APPLICATION_JSON).content(identity))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.type").value("IPV4_SCAN"))
+                .andExpect(jsonPath("$.commandId").value(commandId.toString()))
+                .andReturn().getResponse().getContentAsString());
+        channel.perform(proxy(nextPath).header("Authorization", "Bearer " + binding.secret())
+                        .contentType(MediaType.APPLICATION_JSON).content(identity))
+                .andExpect(status().isNoContent());
+
+        var result = new AgentScanCommandController.ResultRequest(binding.agentId(), binding.siteId(),
+                Instant.parse(command.get("expiresAt").asText()), true, 0, null);
+        when(expiring.instant()).thenReturn(expiresAt);
+        assertThrows(AgentSecurityException.class, () -> new TransactionTemplate(transactions).executeWithoutResult(
+                transaction -> delayed.acceptResult(binding.agentId(), binding.siteId(), binding.secret(),
+                        commandId, expiresAt, true, 0, null)));
+        String resultPath = "/agent-channel/scans/" + commandId + "/result";
+        channel.perform(proxy(resultPath).contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(result)))
+                .andExpect(status().isUnauthorized());
+        channel.perform(proxy(resultPath).header("Authorization", "Bearer " + binding.secret())
+                        .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(result)))
+                .andExpect(status().isNoContent());
+        channel.perform(proxy(resultPath).header("Authorization", "Bearer " + binding.secret())
+                        .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(result)))
+                .andExpect(status().isNoContent());
+        var changed = new AgentScanCommandController.ResultRequest(binding.agentId(), binding.siteId(),
+                Instant.parse(command.get("expiresAt").asText()), true, 1, null);
+        channel.perform(proxy(resultPath).header("Authorization", "Bearer " + binding.secret())
+                        .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(changed)))
+                .andExpect(status().isUnauthorized());
+        String finishPath = "/agent-channel/scans/" + commandId + "/finish";
+        channel.perform(proxy(finishPath).contentType(MediaType.APPLICATION_JSON).content(identity))
+                .andExpect(status().isUnauthorized());
+        new TransactionTemplate(transactions).executeWithoutResult(transaction -> {
+            scans.finish(binding.agentId(), binding.siteId(), binding.secret(), commandId);
+            transaction.setRollbackOnly();
+        });
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM agent_scan_coordination
+                WHERE site_id = ? AND active_command_id = ?
+                """, Integer.class, binding.siteId(), commandId));
+        channel.perform(proxy(finishPath).header("Authorization", "Bearer " + binding.secret())
+                        .contentType(MediaType.APPLICATION_JSON).content(identity))
+                .andExpect(status().isNoContent());
+
+        assertEquals(0, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM agent_scan_coordination
+                WHERE site_id = ? AND active_command_id IS NOT NULL
+                """, Integer.class, binding.siteId()));
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM agent_scan_command
+                WHERE id = ? AND complete = TRUE AND candidate_count = 0 AND finished_at_utc IS NOT NULL
+                """, Integer.class, commandId));
+        admin.perform(secureAdmin(get(statusPath))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("FINISHED"))
+                .andExpect(jsonPath("$.complete").value(true));
+
+        jdbc.update("""
+                UPDATE agent_scan_coordination SET finished_at_utc = clock_timestamp() - INTERVAL '61 seconds'
+                WHERE site_id = ?
+                """, binding.siteId());
+        var expired = scans.issue(binding.agentId(), "198.22.0.0/24", AppUserRole.ADMIN, "admin");
+        jdbc.update("""
+                UPDATE agent_scan_command SET issued_at_utc = clock_timestamp() - INTERVAL '31 seconds',
+                    expires_at_utc = clock_timestamp() - INTERVAL '1 second' WHERE id = ?
+                """, expired.commandId());
+        assertTrue(scans.claimNext(binding.agentId(), binding.siteId(), binding.secret()).isEmpty());
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM agent_scan_command WHERE id = ? AND complete = FALSE
+                    AND candidate_count = 0 AND finished_at_utc IS NOT NULL AND dispatched_at_utc IS NULL
+                """, Integer.class, expired.commandId()));
+        assertEquals(0, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM agent_scan_coordination
+                WHERE site_id = ? AND active_command_id IS NOT NULL
+                """, Integer.class, binding.siteId()));
+        policy.removeCidr(cidr.id(), "admin");
+    }
+
+    @Test
+    void concurrentCidrRemovalCannotOvertakeAScanReservation() throws Exception {
+        var cidr = policy.addCidr("198.23.0.0/24", "admin");
+        var binding = bindings.pair(AppUserRole.ADMIN, "admin");
+        jdbc.update("""
+                UPDATE agent_scan_coordination SET finished_at_utc = clock_timestamp() - INTERVAL '61 seconds'
+                WHERE site_id = ? AND active_command_id IS NULL
+                """, binding.siteId());
+        var reserved = new CountDownLatch(1);
+        var commit = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var issuing = executor.submit(() -> new TransactionTemplate(transactions).execute(transaction -> {
+                var issued = scans.issue(binding.agentId(), cidr.cidr(), AppUserRole.ADMIN, "admin");
+                reserved.countDown();
+                try {
+                    if (!commit.await(10, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("Tempo esgotado no teste sintético");
+                    }
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(exception);
+                }
+                return issued;
+            }));
+            assertTrue(reserved.await(10, TimeUnit.SECONDS));
+            var removing = executor.submit(() -> policy.removeCidr(cidr.id(), "admin"));
+            try {
+                assertThrows(TimeoutException.class, () -> removing.get(300, TimeUnit.MILLISECONDS));
+            } finally {
+                commit.countDown();
+            }
+            var issued = issuing.get(10, TimeUnit.SECONDS);
+            ExecutionException failure = assertThrows(ExecutionException.class,
+                    () -> removing.get(10, TimeUnit.SECONDS));
+            assertTrue(failure.getCause() instanceof TargetPolicyException);
+            assertTrue(scans.claimNext(binding.agentId(), binding.siteId(), binding.secret()).isPresent());
+            scans.acceptResult(binding.agentId(), binding.siteId(), binding.secret(), issued.commandId(),
+                    issued.expiresAt(), false, 0, "Busca sintética interrompida");
+            var status = scans.status(binding.agentId(), issued.commandId());
+            assertEquals("STOPPING", status.state());
+            assertEquals(false, status.complete());
+            assertEquals("Busca sintética interrompida", status.reason());
+            assertThrows(TargetPolicyException.class, () -> policy.removeCidr(cidr.id(), "admin"));
+            scans.finish(binding.agentId(), binding.siteId(), binding.secret(), issued.commandId());
+        } finally {
+            commit.countDown();
+        }
+        policy.removeCidr(cidr.id(), "admin");
     }
 
     @Test
@@ -318,5 +517,9 @@ class AgentCommandIntegrationTest {
             request.setAttribute("jakarta.servlet.request.X509Certificate", new X509Certificate[]{certificate});
             return request;
         });
+    }
+
+    private static MockHttpServletRequestBuilder secureAdmin(MockHttpServletRequestBuilder request) {
+        return request.secure(true).requestAttr("jakarta.servlet.request.cipher_suite", "TLS_TEST");
     }
 }

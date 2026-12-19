@@ -16,7 +16,7 @@ import java.util.Set;
 import br.com.lumenet.agent.windows.credential.WindowsCredentialStore;
 
 final class AgentCommunicationConfiguration {
-    private static final Set<String> KEYS = Set.of("server", "credentialDirectory", "commandPolling");
+    private static final Set<String> KEYS = Set.of("server", "credentialDirectory", "commandPolling", "scanPolling");
 
     private AgentCommunicationConfiguration() {
     }
@@ -42,6 +42,10 @@ final class AgentCommunicationConfiguration {
         String polling = properties.getProperty("commandPolling", "false");
         if (!polling.equals("true") && !polling.equals("false")) {
             throw new IOException("Configuração de comandos inválida");
+        }
+        String scans = properties.getProperty("scanPolling", "false");
+        if (!scans.equals("true") && !scans.equals("false")) {
+            throw new IOException("Configuração de buscas inválida");
         }
         try {
             Path directory = Path.of(properties.getProperty("credentialDirectory"));
@@ -79,7 +83,8 @@ final class AgentCommunicationConfiguration {
                 }
             };
             AgentChannelClient client = new AgentChannelClient(URI.create(properties.getProperty("server")), store);
-            return new WindowsAgentApplication.Communication(client, Boolean.parseBoolean(polling));
+            return new WindowsAgentApplication.Communication(client, Boolean.parseBoolean(polling),
+                    Boolean.parseBoolean(scans));
         } catch (IllegalArgumentException exception) {
             throw new IOException("Configuração de comunicação inválida", exception);
         }

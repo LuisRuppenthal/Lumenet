@@ -6,6 +6,7 @@ import java.net.SocketException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 class WindowsAgentApplicationTest {
     private final ByteArrayOutputStream output = new ByteArrayOutputStream();
@@ -92,5 +95,19 @@ class WindowsAgentApplicationTest {
         assertTrue(error.toString(StandardCharsets.UTF_8).contains("nova tentativa"));
         assertTrue(!error.toString(StandardCharsets.UTF_8).contains("segredo sintético"));
         assertTrue(output.toString(StandardCharsets.UTF_8).contains("identidade não verificadas"));
+    }
+
+    @Test
+    void pollsForScansOnlyWhenExplicitlyEnabled() throws Exception {
+        AgentChannelClient client = mock(AgentChannelClient.class);
+        when(client.report(org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        when(client.claimNextScan()).thenReturn(Optional.empty());
+
+        assertEquals(0, WindowsAgentApplication.run(new String[0], "Windows 11", () -> report,
+                () -> true, new WindowsAgentApplication.Communication(client, false), out, err));
+        verify(client, never()).claimNextScan();
+        assertEquals(0, WindowsAgentApplication.run(new String[0], "Windows 11", () -> report,
+                () -> true, new WindowsAgentApplication.Communication(client, false, true), out, err));
+        verify(client).claimNextScan();
     }
 }

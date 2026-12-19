@@ -91,7 +91,7 @@ class TargetPolicyServiceTest {
     void removesCidrAndRecordsTheRemovalActor() {
         UUID id = UUID.randomUUID();
         AllowedTargetCidr cidr = new AllowedTargetCidr("192.0.2.0/24", "admin-user");
-        when(allowedTargetCidrRepository.findById(id)).thenReturn(Optional.of(cidr));
+        when(allowedTargetCidrRepository.findByIdForUpdate(id)).thenReturn(Optional.of(cidr));
 
         service.removeCidr(id, "admin-user");
 
@@ -107,7 +107,7 @@ class TargetPolicyServiceTest {
     @Test
     void returnsNotFoundWhenRemovingAnUnknownCidr() {
         UUID id = UUID.randomUUID();
-        when(allowedTargetCidrRepository.findById(id)).thenReturn(Optional.empty());
+        when(allowedTargetCidrRepository.findByIdForUpdate(id)).thenReturn(Optional.empty());
 
         TargetPolicyException exception = assertThrows(
                 TargetPolicyException.class,
@@ -115,6 +115,21 @@ class TargetPolicyServiceTest {
         );
 
         assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
+        verify(allowedTargetCidrRepository, never()).delete(any(AllowedTargetCidr.class));
+        verifyNoInteractions(targetPolicyAuditRepository);
+    }
+
+    @Test
+    void refusesRemovalWhileAnyScanReservationIsActive() {
+        UUID id = UUID.randomUUID();
+        when(allowedTargetCidrRepository.findByIdForUpdate(id))
+                .thenReturn(Optional.of(new AllowedTargetCidr("192.0.2.0/24", "admin")));
+        when(allowedTargetCidrRepository.hasActiveScan()).thenReturn(true);
+
+        TargetPolicyException exception = assertThrows(TargetPolicyException.class,
+                () -> service.removeCidr(id, "admin"));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatus());
         verify(allowedTargetCidrRepository, never()).delete(any(AllowedTargetCidr.class));
         verifyNoInteractions(targetPolicyAuditRepository);
     }

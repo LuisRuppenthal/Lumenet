@@ -27,6 +27,15 @@ public class AgentScanCoordinator {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void reserve(UUID siteId, UUID commandId) {
+        reserveLocked(siteId, commandId);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void reserveInTransaction(UUID siteId, UUID commandId) {
+        reserveLocked(siteId, commandId);
+    }
+
+    private void reserveLocked(UUID siteId, UUID commandId) {
         Objects.requireNonNull(siteId);
         Objects.requireNonNull(commandId);
         jdbc.update("""
@@ -57,6 +66,15 @@ public class AgentScanCoordinator {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void finish(UUID siteId, UUID commandId) {
+        finishLocked(siteId, commandId);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void finishInTransaction(UUID siteId, UUID commandId) {
+        finishLocked(siteId, commandId);
+    }
+
+    private void finishLocked(UUID siteId, UUID commandId) {
         Objects.requireNonNull(siteId);
         Objects.requireNonNull(commandId);
         var states = jdbc.query("""
