@@ -138,7 +138,8 @@ em produção antes dessa validação e da conclusão dos controles pendentes.
 Uma vez pareado e configurado, o agente envia inventário autenticado a cada
 60 segundos e tenta novamente após falhas. A opção `commandPolling=true`
 destina-se somente a testes sintéticos com o endpoint de comandos habilitado:
-o agente informa indisponibilidade e nunca executa coleta. Antes de responder,
+reduz o intervalo de consulta e envio do inventário para 10 segundos; o agente
+informa indisponibilidade e nunca executa coleta. Antes de responder,
 ele registra o identificador do comando junto à credencial protegida por DPAPI.
 Repetições são recusadas mesmo após reinício ou renovação; falha na gravação
 impede o processamento. São mantidos até oito comandos ainda válidos;

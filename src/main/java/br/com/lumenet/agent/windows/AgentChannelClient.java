@@ -76,6 +76,10 @@ public final class AgentChannelClient {
     }
 
     public synchronized boolean report(Inventory inventory) throws IOException, InterruptedException {
+        return store.withLock(() -> reportLocked(inventory));
+    }
+
+    private boolean reportLocked(Inventory inventory) throws IOException, InterruptedException {
         Binding binding = load();
         if (binding == null) {
             return false;

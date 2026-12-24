@@ -150,12 +150,15 @@ ativo adicional exige confirmação prévia do procedimento e do alvo.
 ## Técnica experimental: desafio ICMP
 
 O código sintético valida Echo Reply, nonce, endereços, checksums, interface e
-timestamp. A captura ativa ainda precisa demonstrar o comportamento real de
-Npcap no Windows dentro do orçamento. Dispositivos que bloqueiam ICMP não
-fornecem evidência por esta técnica. Mesmo com o desafio correto, alguém na rede
-pode observar e falsificar a resposta, e um proxy pode alterar a relação entre
-IP e MAC. A validação no servidor deve continuar a verificar política, vínculo,
-idade e resultado completo; este protótipo não é fonte de identidade.
+timestamp. Uma validação ativa controlada no Windows demonstrou captura Npcap e
+resposta correlacionada ao desafio dentro do orçamento em um cenário. Isso não
+generaliza para outros dispositivos nem aprova uso em produção; veja o
+[relatório de validação](./runtime-validation-report.md). Dispositivos que
+bloqueiam ICMP não fornecem evidência por esta técnica. Mesmo com o desafio
+correto, alguém na rede pode observar e falsificar a resposta, e um proxy pode
+alterar a relação entre IP e MAC. A validação no servidor deve continuar a
+verificar política, vínculo, idade e resultado completo; este protótipo não é
+fonte de identidade.
 
 ## Referências
 

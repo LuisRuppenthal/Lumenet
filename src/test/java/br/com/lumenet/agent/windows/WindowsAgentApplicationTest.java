@@ -110,4 +110,13 @@ class WindowsAgentApplicationTest {
                 () -> true, new WindowsAgentApplication.Communication(client, false, true), out, err));
         verify(client).claimNextScan();
     }
+
+    @Test
+    void pollsEnabledCommandsBeforeTheirThirtySecondExpiration() {
+        AgentChannelClient client = mock(AgentChannelClient.class);
+        assertTrue(WindowsAgentApplication.pollIntervalSeconds(
+                new WindowsAgentApplication.Communication(client, true, false)) < 30);
+        assertEquals(60, WindowsAgentApplication.pollIntervalSeconds(
+                new WindowsAgentApplication.Communication(client, false, false)));
+    }
 }

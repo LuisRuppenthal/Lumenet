@@ -412,12 +412,40 @@ inexistente, 409 conflito, 413 corpo grande, 429 login bloqueado
   e conta opcional para sincronizar somente aparelhos autorizados da mesma
   conta e identificar direitos da versão paga. A conta, o serviço de
   sincronização, os planos e os meios de cobrança ainda não estão definidos.
-- T-75 deve decidir onde residem dados e regras de negócio em web, desktop e
-  mobile, como a API e o PostgreSQL existentes são preservados ou evoluídos,
-  e como autorização administrativa e CIDRs auditados funcionam sem conta
-  online. Se a decisão exigir mudar a constituição, alterá-la em commit
-  separado antes da implementação; não usar armazenamento do navegador como
-  autorização nem como garantia de retenção.
+- T-75: preservar Spring Boot como fronteira de API, autorização, política,
+  auditoria e regras de negócio, com PostgreSQL e migrações Flyway. O uso
+  local básico não depende de conta online: autenticação e papéis locais
+  continuam obrigatórios, e somente ADMIN altera CIDRs pela API auditada, com
+  negação por padrão. O token permanece apenas na memória da página.
+- No computador que hospeda o servidor, dados residem no PostgreSQL local,
+  não no navegador. Manter a implantação Compose existente e planejar também
+  execução local de servidor e PostgreSQL sem Docker, com instalação,
+  inicialização, atualização e recuperação ainda sujeitas a implementação e
+  validação na T-76. O acesso local deve restringir API e banco à máquina;
+  qualquer acesso remoto precisa de configuração explícita e proteção de
+  transporte. Não expor a API à internet por padrão.
+- A interface web continua sendo cliente da API, sem regras de negócio ou
+  persistência autoritativa. Um navegador em outro computador ou dispositivo
+  móvel depende de conexão com o servidor configurado e não oferece operação
+  local autônoma. Aplicativos desktop e mobile instaláveis, armazenamento no
+  próprio dispositivo e suporte offline ficam sem decisão de implementação e
+  não são anunciados até escolha e validação por plataforma.
+- Preservar dados, IDs, histórico, política, auditoria e contratos existentes;
+  mudanças de esquema passam por Flyway e mudanças incompatíveis de API exigem
+  versionamento e migração de clientes. Antes de atualizar, gerar cópia
+  consistente e protegida do banco e testar restauração em ambiente isolado;
+  documentar procedimento e compatibilidade de versão na T-76. Restringir
+  acesso aos dados, cópias e segredos por permissões do sistema operacional,
+  manter segredos fora do repositório e proteger cópias em trânsito e repouso.
+  Após restauração que possa reverter estado de comandos ou credenciais de
+  agente, revogar os vínculos afetados e parear novamente antes de reativá-los.
+- O agente Windows continua opcional, separado do servidor, com pacote
+  assinado e verificado, credencial individual protegida e mTLS. Sua
+  instalação, atualização e comunicação reais ainda dependem da T-56.7;
+  Docker Desktop deve ser validado enquanto suportado, sem presumir acesso
+  do contêiner à rede física. A ausência do agente não confirma identidade
+  nem queda. Esta decisão não altera a constituição nem aprova dependências
+  adicionais, técnica de coleta ou plataformas ainda não validadas.
 - Antes da sincronização, definir escopo, consentimento, autenticação,
   isolamento entre contas, conflitos, perda ou exclusão de dados, recuperação
   e funcionamento sem conexão. Assegurar proteção em trânsito e em repouso e

@@ -62,4 +62,22 @@ class AgentCommunicationConfigurationTest {
         assertThrows(IOException.class, () -> AgentCommunicationConfiguration.withCredentialLock(
                 directory, () -> null));
     }
+
+    @Test
+    void doesNotReportInventoryDuringOrAfterAnUncertainCredentialWrite() throws Exception {
+        Path config = directory.resolve("agent.properties");
+        String path = directory.toAbsolutePath().toString().replace("\\", "\\\\");
+        Files.writeString(config, "server=https://localhost:8443\ncredentialDirectory=" + path + "\n");
+        var client = AgentCommunicationConfiguration.load(config).client();
+        AgentChannelClient.Inventory inventory = () -> {
+            throw new AssertionError("Inventário não deveria ser consultado");
+        };
+
+        AgentCommunicationConfiguration.withCredentialLock(directory, () -> {
+            assertThrows(IOException.class, () -> client.report(inventory));
+            return null;
+        });
+        Files.createFile(directory.resolve("credential.pending"));
+        assertThrows(IOException.class, () -> client.report(inventory));
+    }
 }

@@ -454,8 +454,14 @@ class AgentEndpointIntegrationTest {
                 String previousSecret = body(new String(store.data, StandardCharsets.UTF_8)).get("secret").asText();
                 agent.renew(bindings.createRenewalCode(agentId, AppUserRole.ADMIN, "integration-user").code());
                 assertNotEquals(previousSecret, body(new String(store.data, StandardCharsets.UTF_8)).get("secret").asText());
+                assertEquals(AgentStatusService.Availability.CREDENTIAL_CHANGED,
+                        statusService.status(agentId, siteId).reason());
                 assertEquals(true, agent.report(() -> new WindowsAgentStatus.Report(Instant.now(),
                         WindowsAgentStatus.NetworkState.NO_IPV4_CANDIDATE, java.util.List.of())));
+                bindings.revoke(agentId, AppUserRole.ADMIN, "integration-user");
+                assertEquals(AgentStatusService.Availability.REVOKED, statusService.status(agentId, siteId).reason());
+                assertThrows(java.io.IOException.class, () -> agent.report(() -> new WindowsAgentStatus.Report(
+                        Instant.now(), WindowsAgentStatus.NetworkState.NO_IPV4_CANDIDATE, java.util.List.of())));
             }
         } finally {
             try (var paths = Files.walk(dir)) {

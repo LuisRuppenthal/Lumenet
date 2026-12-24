@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit;
 
 public final class WindowsAgentApplication {
     private static final long INVENTORY_INTERVAL_SECONDS = 60;
-    private static final long SCAN_POLL_INTERVAL_SECONDS = 10;
+    private static final long COMMAND_POLL_INTERVAL_SECONDS = 10;
 
     private WindowsAgentApplication() {
     }
@@ -40,8 +40,7 @@ public final class WindowsAgentApplication {
         Thread.ofVirtual().name("agent-local-control").start(
                 () -> AgentLocalControl.run(System.in, System.out, System.err, configuredCommunication));
         int exitCode = run(args, osName, status::snapshot,
-                () -> shutdown.await(configuredCommunication != null && configuredCommunication.pollScans()
-                        ? SCAN_POLL_INTERVAL_SECONDS : INVENTORY_INTERVAL_SECONDS, TimeUnit.SECONDS),
+                () -> shutdown.await(pollIntervalSeconds(configuredCommunication), TimeUnit.SECONDS),
                 communication, System.out, System.err);
         if (exitCode != 0) {
             System.exit(exitCode);
@@ -121,6 +120,11 @@ public final class WindowsAgentApplication {
         Communication(AgentChannelClient client, boolean pollCommands) {
             this(client, pollCommands, false);
         }
+    }
+
+    static long pollIntervalSeconds(Communication communication) {
+        return communication != null && (communication.pollCommands() || communication.pollScans())
+                ? COMMAND_POLL_INTERVAL_SECONDS : INVENTORY_INTERVAL_SECONDS;
     }
 
     private static void logInventory(WindowsAgentStatus.Report report, PrintStream output) {
